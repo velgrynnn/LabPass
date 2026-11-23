@@ -163,13 +163,15 @@ async function showAssetHistory(id) {
  const row=item=>{
   const what=item.kind==='status'?`${esc(chainStatusLabels[item.from]||item.from)} → <strong>${esc(chainStatusLabels[item.to]||item.to)}</strong>`
    :item.kind==='evidence'?`Bukti <code title="${esc(item.digest)}">${short(item.digest)}</code><small>sebelumnya ${item.previousDigest&&!/^0x0+$/.test(item.previousDigest)?short(item.previousDigest):'— (bukti pertama)'}</small>`
-   :'Petugas menandai alat selesai diperiksa';
+   :`Petugas menandai alat selesai diperiksa<small>${item.appEvent?`Catatan aplikasi ${esc(new Date(item.appEvent.createdAt).toLocaleString('id-ID'))} · aktor ${item.appEvent.actorMatches?'cocok':'tidak cocok'}`:'Tidak ada catatan aplikasi yang cocok'}</small>`;
   return `<tr><td>${esc(item.blockNumber)}</td><td>${esc(item.loanId||'—')}</td><td>${what}</td><td>${esc((item.actorName||item.actorId||'—').replace(' (akun dummy)','').replace(' (dummy)',''))}</td><td><button class="text-button" data-copy-tx="${esc(item.txHash)}">${esc(short(item.txHash))}</button></td></tr>`;
  };
  openModal(`<div class="eyebrow">PASPOR ALAT · ${esc(h.assetId)}</div><h2>Riwayat on-chain alat</h2>
   <p class="small muted">Dibaca langsung dari event kontrak (LoanStatusChanged, EvidenceRecorded, AssetReleased) yang difilter berdasarkan ID alat. Peminjaman sebelum kontrak v2 tidak muncul di sini.</p>
   <dl><dt>Peminjaman aktif</dt><dd>${esc(h.state.activeLoan||'Tidak ada')}</dd><dt>Perlu pemeriksaan</dt><dd>${h.state.needsInspection?'Ya':'Tidak'}</dd><dt>Bukti terakhir</dt><dd class="mono wrap">${/^0x0+$/.test(h.state.lastDigest)?'Belum ada':esc(h.state.lastDigest)}</dd></dl>
-  ${h.items.length?`<div class="table-scroll"><table class="wallet-table"><thead><tr><th>Blok</th><th>Peminjaman</th><th>Kejadian</th><th>Aktor</th><th>Tx</th></tr></thead><tbody>${h.items.map(row).join('')}</tbody></table></div>`:'<p class="muted">Belum ada event kontrak untuk alat ini.</p>'}`);
+  ${h.items.length?`<div class="table-scroll"><table class="wallet-table"><thead><tr><th>Blok</th><th>Peminjaman</th><th>Kejadian</th><th>Aktor</th><th>Tx</th></tr></thead><tbody>${h.items.map(row).join('')}</tbody></table></div>`:'<p class="muted">Belum ada event kontrak untuk alat ini.</p>'}
+  ${(h.appEvents||[]).some(event=>event.chain_status!=='RECORDED')?`<p class="notice">Ada catatan pemeriksaan alat di aplikasi yang belum tercatat di kontrak. Coba ulang dari Bukti & jaringan.</p>`:''}
+  ${assetEventsSection(h.appEvents)}`);
 }
 function renderDetail(el) {
  const detail=state.detail,loan=detail.loan;
@@ -233,8 +235,16 @@ function showAsset(id) {
   <p class="muted">${esc(asset.description)}</p>
   <p><strong>Kelengkapan:</strong> ${asset.components.map(component=>`${esc(component.name)} (${component.quantity})`).join(', ')}</p>
   <p class="small muted">Nomor inventaris: ${esc(asset.inventory_number||'Belum ada; menggunakan ID internal LabPass')}</p>
+  ${assetEventsSection(asset.events)}
   <p><button class="text-button" data-asset-history="${esc(asset.id)}">Riwayat on-chain alat ↗</button></p>
   ${action}`);
+}
+// Catatan aplikasi untuk kejadian tingkat alat (saat ini: petugas menandai alat selesai diperiksa).
+function assetEventsSection(events){
+ if(!events?.length)return '';
+ const name=value=>esc((value||'—').replace(' (akun dummy)','').replace(' (dummy)',''));
+ const rows=events.map(event=>`<tr><td>${esc(new Date(event.created_at).toLocaleString('id-ID'))}</td><td>${esc(event.note)}${event.previous_condition?`<small>Kondisi sebelumnya: ${esc(event.previous_condition)}</small>`:''}</td><td>${name(event.actor_name)}</td><td>${event.tx_hash?`<button class="text-button" data-copy-tx="${esc(event.tx_hash)}">${esc(short(event.tx_hash))}</button>`:esc(labels[event.chain_status]||'Belum ada')}</td></tr>`).join('');
+ return `<h3 class="chain-link-title">Riwayat pemeriksaan alat</h3><div class="table-scroll"><table class="wallet-table"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Petugas</th><th>Tx releaseAsset</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function showChecklist(action) {
  const asset=state.detail.asset;
@@ -282,9 +292,22 @@ async function doAction(action,body={},button) {
   formError(button?.closest('form'),error.message);
  } finally { busy(button,false); }
 }
+// Rantai hash: previousDigest di JSON bukti dibandingkan dengan database dan event EvidenceRecorded.
+function chainLinkSection(link){
+ if(!link)return '';
+ const head='<h3 class="chain-link-title">Rantai hash alat</h3>';
+ if(!link.applicable)return `${head}<p class="small muted">${esc(link.note)}</p>`;
+ const status=(ok,label)=>`<strong class="${ok===null?'':ok?'good-text':'warn-text'}">${ok===null?label:ok?'Cocok':'Tidak cocok'}</strong>`;
+ const prev=link.previousDigest?`<code title="${esc(link.previousDigest)}">${short(link.previousDigest)}</code>`:'— (bukti pertama untuk alat ini)';
+ return `${head}<div class="verify-line"><span>previousDigest di bukti</span><strong>${prev}</strong></div>
+ <div class="verify-line"><span>Bukti sebelumnya di database</span>${status(link.previousMatchesDb)}</div>
+ ${link.previousRecordIntact!==null?`<div class="verify-line"><span>Isi bukti sebelumnya utuh</span>${status(link.previousRecordIntact)}</div>`:''}
+ <div class="verify-line"><span>previousDigest di event kontrak</span>${status(link.previousMatchesChain,'Tidak diperiksa')}</div>
+ ${link.note?`<p class="small muted">${esc(link.note)}</p>`:''}`;
+}
 async function showVerify(id,candidate=null){const v=await api(`/api/evidence/${id}/verify`,{method:'POST',body:candidate===null?{}:{candidate}});state.proofId=id;
  const line=(name,ok,unavailable=false)=>`<div class="verify-line"><span>${name}</span><strong class="${ok?'good-text':'warn-text'}">${unavailable?'Belum tersedia':ok?'Cocok':'Tidak cocok'}</strong></div>`;
- openModal(`<div class="eyebrow">VERIFIKASI BUKTI</div><h2>${v.chainMatches&&v.dbMatches&&v.archiveMatches?'Bukti cocok dengan chain':'Periksa hasil verifikasi'}</h2><p class="small muted wrap">${esc(id)}</p>${line('Rekaman database',v.dbMatches)}${line('Arsip bukti asli',v.archiveMatches,!v.archiveAvailable)}${line('Komitmen blockchain',v.chainMatches,v.chainStatus!=='RECORDED')}${line('Identitas database saat ini',v.liveIdentityMatches)}${v.files.map(f=>line(`Foto: ${esc(f.filename)}`,f.matches,!f.available)).join('')}${v.candidateMatches!==null?line('JSON kandidat yang diperiksa',v.candidateMatches):''}<dl><dt>SHA-256 tersimpan</dt><dd class="mono wrap">${esc(v.expectedHash)}</dd><dt>Transaksi lokal</dt><dd class="mono wrap">${esc(v.txHash||'Belum ada')}</dd><dt>Block / gas</dt><dd>${v.blockNumber??'—'} / ${v.gasUsed??'—'}</dd></dl><div class="verify-actions"><button class="secondary" data-tamper="${id}">Simulasikan NIM berubah</button><label class="upload-button">Uji JSON kandidat<input id="candidate-upload" type="file" accept="application/json,.json"></label></div><p class="small muted">Simulasi hanya mengubah salinan di browser. Tidak mengubah database, arsip, atau blockchain.</p><p class="notice">Kecocokan hash membuktikan kesamaan dengan bukti yang dicatat. Backend tetap dipercaya untuk identitas dan konfirmasi aplikasi.</p>`);
+ openModal(`<div class="eyebrow">VERIFIKASI BUKTI</div><h2>${v.chainMatches&&v.dbMatches&&v.archiveMatches&&v.chainLink?.previousMatchesDb!==false&&v.chainLink?.previousMatchesChain!==false&&v.chainLink?.previousRecordIntact!==false?'Bukti cocok dengan chain':'Periksa hasil verifikasi'}</h2><p class="small muted wrap">${esc(id)}</p>${line('Rekaman database',v.dbMatches)}${line('Arsip bukti asli',v.archiveMatches,!v.archiveAvailable)}${line('Komitmen blockchain',v.chainMatches,v.chainStatus!=='RECORDED')}${line('Identitas database saat ini',v.liveIdentityMatches)}${v.files.map(f=>line(`Foto: ${esc(f.filename)}`,f.matches,!f.available)).join('')}${v.candidateMatches!==null?line('JSON kandidat yang diperiksa',v.candidateMatches):''}${chainLinkSection(v.chainLink)}<dl><dt>SHA-256 tersimpan</dt><dd class="mono wrap">${esc(v.expectedHash)}</dd><dt>Transaksi lokal</dt><dd class="mono wrap">${esc(v.txHash||'Belum ada')}</dd><dt>Block / gas</dt><dd>${v.blockNumber??'—'} / ${v.gasUsed??'—'}</dd></dl><div class="verify-actions"><button class="secondary" data-tamper="${id}">Simulasikan NIM berubah</button><label class="upload-button">Uji JSON kandidat<input id="candidate-upload" type="file" accept="application/json,.json"></label></div><p class="small muted">Simulasi hanya mengubah salinan di browser. Tidak mengubah database, arsip, atau blockchain.</p><p class="notice">Kecocokan hash membuktikan kesamaan dengan bukti yang dicatat. Backend tetap dipercaya untuk identitas dan konfirmasi aplikasi.</p>`);
  if(v.candidateMatches===false||!v.liveIdentityMatches||v.files.some(f=>!f.matches))modal.querySelector('h2').textContent='Ada data yang tidak cocok';
 }
 app.addEventListener('input',e=>{if(e.target.id==='asset-search'){state.query=e.target.value;const start=e.target.selectionStart;renderAssets(document.getElementById('content'));const input=document.getElementById('asset-search');input.focus();input.setSelectionRange(start,start);}});
