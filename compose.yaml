@@ -1,0 +1,30 @@
+services:
+  labpass:
+    build: .
+    restart: unless-stopped
+    environment:
+      LABPASS_PUBLIC: '1'
+      LABPASS_PUBLIC_ORIGIN: https://${LABPASS_DOMAIN:?Set LABPASS_DOMAIN}
+      LABPASS_TRUST_PROXY: '1'
+      BREVO_API_KEY: ${BREVO_API_KEY:?Set BREVO_API_KEY}
+      LABPASS_EMAIL_FROM: ${LABPASS_EMAIL_FROM:?Set LABPASS_EMAIL_FROM}
+    volumes:
+      - labpass_data:/app/storage
+    expose:
+      - '8787'
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      LABPASS_DOMAIN: ${LABPASS_DOMAIN:?Set LABPASS_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  labpass_data:
+  caddy_data:
+  caddy_config:
