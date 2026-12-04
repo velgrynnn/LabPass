@@ -194,3 +194,7 @@ Ganache dapat menampilkan peringatan µWS lalu memakai implementasi JavaScript p
 ## Langkah bersama kelompok berikutnya
 
 Review alur dengan anggota kelompok, pilih data alat dummy yang paling familiar, dan konfirmasi batas persetujuan petugas/dosen. Sebelum dipakai lab sungguhan, perlu keputusan identitas resmi, pengelolaan akun, persetujuan institusi, backup terpisah, dan siapa yang menjalankan node/kunci. Integrasi SSO atau wallet serta deployment testnet merupakan pengembangan lanjutan, belum termasuk MVP ini.
+
+## Registrasi mahasiswa (tambahan)
+
+Lihat [PANDUAN-REGISTRASI.md](PANDUAN-REGISTRASI.md). Untuk demo OTP lokal gunakan `Mulai-Demo-Registrasi.cmd`.

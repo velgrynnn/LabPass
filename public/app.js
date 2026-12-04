@@ -124,25 +124,58 @@ async function renderLogin() {
    <h1>Alat siap.<br>Riwayat <em>tercatat.</em></h1>
    <p>Peminjaman lab yang mudah dipantau, dengan bukti serah terima yang bisa diperiksa.</p>
    <div class="login-trail"><span>01 Pilih alat</span><span>02 Konfirmasi</span><span>03 Kembalikan</span></div>
-   <div class="dummy-stamp">DATA DUMMY · BUKAN SISTEM RESMI ITB</div>
   </section>
   <section class="login-form"><div class="eyebrow">SELAMAT DATANG</div><h2>Masuk ke LabPass</h2>
-   <p class="muted">Gunakan ID akun dan kata sandi sesuai panduan kelompok.</p>
+   <p class="muted">Mahasiswa masuk dengan NIM dan password LabPass.</p>
    <form id="login-form">
-    <label>ID akun<input name="account_id" required autocomplete="username" placeholder="ID akun pada README"></label>
+    <label>NIM / ID akun<input name="account_id" required autocomplete="username" placeholder="NIM atau ID petugas"></label>
     <label>Kata sandi<input name="password" type="password" required autocomplete="current-password"></label>
     <p class="loan-form-error" data-loan-error role="alert" hidden></p>
     <button type="submit" class="primary full">Masuk</button>
    </form>
+   <button type="button" class="secondary full" data-register>Daftar akun mahasiswa</button>
    ${shortcuts}
-   <div class="login-note">Untuk mencoba mahasiswa dan petugas bersamaan, gunakan jendela browser biasa dan Incognito. Akun simulasi tersedia pada README project.</div>
   </section>
  </main>`;
 }
 
+// ===== Registrasi mahasiswa dan verifikasi OTP =====
+
+let registrationId = null;
+
+function renderRegister() {
+  app.innerHTML = `<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Daftar akun<br>mahasiswa.</h1><p>Gunakan NIM dan email mahasiswa ITB.</p></section><section class="login-form"><h2>Buat akun LabPass</h2><form id="register-form">
+ <label>Nama lengkap<input name="name" required maxlength="150" autocomplete="name"></label>
+ <label>NIM<input name="nim" id="register-nim" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"></label>
+ <label>Email mahasiswa<input id="register-email" readonly placeholder="NIM@mahasiswa.itb.ac.id"></label>
+ <label>Password<input name="password" type="password" minlength="15" maxlength="128" required autocomplete="new-password"></label>
+ <p class="small muted">Minimal 15 karakter. Gunakan password berbeda dari akun ITB.</p>
+ <label>Konfirmasi password<input name="confirm_password" type="password" required autocomplete="new-password"></label>
+ <label>Foto profil (opsional)<input name="photo" type="file" accept="image/png,image/jpeg"></label>
+ <p class="small muted">PNG/JPEG maksimal 2 MB, hanya untuk profil. Tidak digunakan untuk verifikasi identitas.</p>
+ <p class="loan-form-error" data-loan-error role="alert" hidden></p><button type="submit" class="primary full">Daftar & kirim OTP</button></form><button class="secondary full" data-back-login>Kembali ke login</button></section></main>`;
+}
+
+function renderOtp(email) {
+  app.innerHTML = `<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Verifikasi email.</h1></section><section class="login-form"><h2>Masukkan OTP</h2><p>Kode dikirim ke ${esc(email)}. Berlaku 5 menit.</p><form id="otp-form"><label>Kode OTP<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><p class="loan-form-error" data-loan-error role="alert" hidden></p><button type="submit" class="primary full">Verifikasi & aktifkan</button></form><button class="secondary full" data-resend-otp>Kirim ulang OTP</button><button class="secondary full" data-back-login>Kembali ke login</button></section></main>`;
+}
+
+function readProfile(file) {
+  if (!file?.size) return Promise.resolve(null);
+  if (file.size > 2097152 || !['image/png', 'image/jpeg'].includes(file.type)) throw new Error('Foto harus PNG/JPEG maksimal 2 MB.');
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Foto gagal dibaca.'));
+    r.readAsDataURL(file);
+  });
+}
+
+// ===== Kerangka halaman setelah login =====
+
 function shell() {
   const staff = state.user.role === 'staff', chain = state.health?.chain;
-  app.innerHTML = `<div class="layout"><aside><div class="logo">${logo}</div><div class="workspace">WORKSPACE<span>Laboratorium Radar</span><small>Data simulasi kelompok 4</small></div><nav aria-label="Navigasi utama"><button data-nav="assets" class="${state.view === 'assets' ? 'active' : ''}"><span>▦</span> Inventaris alat</button><button data-nav="loans" class="${state.view === 'loans' ? 'active' : ''}"><span>⇄</span> ${staff ? 'Kelola peminjaman' : 'Peminjaman saya'}<b>${state.loans.filter(l => !['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status)).length}</b></button><button data-nav="chain" class="${state.view === 'chain' ? 'active' : ''}"><span>◇</span> Bukti & jaringan</button></nav><div class="side-bottom"><div class="chain-dot ${chain?.status === 'CONNECTED' ? 'online' : ''}"></div><span>${chain?.status === 'CONNECTED' ? 'Ethereum lokal aktif' : 'Chain belum tersedia'}<small>Kontrak v${esc(chain?.version || '—')} · wallet per akun</small></span></div></aside><div class="main"><header><div class="breadcrumb">LabPass <span>/</span> ${state.view === 'assets' ? 'Inventaris' : state.view === 'loans' ? 'Peminjaman' : 'Verifikasi'}</div><div class="account"><span class="demo-tag">DEMO LOKAL</span><span class="avatar">${esc(state.user.name[0])}</span><div><strong>${esc(state.user.name.replace(' (akun dummy)', '').replace(' (dummy)', ''))}</strong><small>${staff ? 'Petugas lab' : 'Mahasiswa'}</small></div><button class="icon-button" data-logout aria-label="Keluar">↪</button></div></header><main id="content"></main><footer>LabPass / Kelompok 4 <span>Data dummy, ID alat internal, bukan inventaris resmi ITB.</span></footer></div></div>`;
+  app.innerHTML = `<div class="layout"><aside><div class="logo">${logo}</div><div class="workspace">WORKSPACE<span>Laboratorium Radar</span></div><nav aria-label="Navigasi utama"><button data-nav="assets" class="${state.view === 'assets' ? 'active' : ''}"><span>▦</span> Inventaris alat</button><button data-nav="loans" class="${state.view === 'loans' ? 'active' : ''}"><span>⇄</span> ${staff ? 'Kelola peminjaman' : 'Peminjaman saya'}<b>${state.loans.filter(l => !['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status)).length}</b></button><button data-nav="chain" class="${state.view === 'chain' ? 'active' : ''}"><span>◇</span> Bukti & jaringan</button></nav><div class="side-bottom"><div class="chain-dot ${chain?.status === 'CONNECTED' ? 'online' : ''}"></div><span>${chain?.status === 'CONNECTED' ? 'Ethereum lokal aktif' : 'Chain belum tersedia'}<small>Kontrak v${esc(chain?.version || '—')} · wallet per akun</small></span></div></aside><div class="main"><header><div class="breadcrumb">LabPass <span>/</span> ${state.view === 'assets' ? 'Inventaris' : state.view === 'loans' ? 'Peminjaman' : 'Verifikasi'}</div><div class="account"><span class="avatar">${state.user.profile_photo ? `<img class="profile-avatar" src="${esc(state.user.profile_photo)}" alt="Foto profil">` : esc(state.user.name[0])}</span><div><strong>${esc(state.user.name.replace(' (akun dummy)', '').replace(' (dummy)', ''))}</strong><small>${staff ? 'Petugas lab' : 'Mahasiswa'}</small></div><button class="icon-button" data-logout aria-label="Keluar">↪</button></div></header><main id="content"></main><footer>LabPass / Kelompok 4 <span>Sistem peminjaman laboratorium.</span></footer></div></div>`;
   renderContent();
 }
 
@@ -190,7 +223,7 @@ function renderChain(el) {
   <p>Kunci semua wallet masih dipegang backend (custodial). Kontrak membuktikan wallet mana yang mengirim transaksi, tetapi belum membuktikan orangnya sendiri yang menekan tombol.</p>
   <p>Hash memeriksa kecocokan data, bukan kebenaran kondisi fisik alat. Database dan arsip asli tetap memerlukan backup.</p></section></div>
  ${wallets ? `<section class="surface"><h3>Wallet akun di chain lokal</h3><p class="small muted">Peran didaftarkan admin kontrak dengan setRole(). Alamat ini yang tercatat sebagai pengirim transaksi.</p><table class="wallet-table"><thead><tr><th>Akun</th><th>Peran on-chain</th><th>Alamat</th></tr></thead><tbody>${wallets}</tbody></table></section>` : ''}
- ${staff && connected ? `<section class="surface"><h3>Uji penolakan kontrak</h3><p class="small muted">Mengirim transaksi yang memang harus ditolak smart contract. Transaksi gagal tetap masuk blok (status 0) sehingga bisa ditunjukkan sebagai bukti. Database tidak berubah.</p>
+ ${staff && connected && !state.health.publicMode ? `<section class="surface"><h3>Uji penolakan kontrak</h3><p class="small muted">Mengirim transaksi yang memang harus ditolak smart contract. Transaksi gagal tetap masuk blok (status 0) sehingga bisa ditunjukkan sebagai bukti. Database tidak berubah.</p>
   <div class="test-buttons"><button class="secondary" data-reject-test="outsider-record">${esc(scenarios['outsider-record'] || 'Wallet tanpa peran mencatat bukti')}</button><button class="secondary" data-reject-test="student-approve">${esc(scenarios['student-approve'] || 'Wallet mahasiswa menyetujui')}</button></div>
   <p class="small muted">Uji "petugas konfirmasi atas nama peminjam" tersedia di halaman detail peminjaman.</p></section>` : ''}
  <section class="surface"><h3>Cara mencoba verifikasi</h3><ol><li>Selesaikan konfirmasi serah terima atau pengembalian.</li><li>Buka detail transaksi dan pilih <strong>Verifikasi</strong> pada rekaman bukti.</li><li>Unduh JSON asli, lalu gunakan simulasi perubahan identitas atau unggah salinan JSON yang diedit.</li><li>Buka detail alat di inventaris dan pilih <strong>Riwayat on-chain alat</strong> untuk membaca event kontrak per unit.</li></ol></section>`;
@@ -475,6 +508,7 @@ async function showVerify(id, candidate = null) {
 // ===== Event handler: input, klik, submit, unggah foto =====
 
 app.addEventListener('input', e => {
+  if (e.target.id === 'register-nim') document.getElementById('register-email').value = e.target.value ? `${e.target.value}@mahasiswa.itb.ac.id` : '';
   if (e.target.id === 'asset-search') {
     state.query = e.target.value;
     const start = e.target.selectionStart;
@@ -489,6 +523,18 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   try {
+    if (b.hasAttribute('data-register')) return renderRegister();
+    if (b.hasAttribute('data-back-login')) return renderLogin();
+    if (b.hasAttribute('data-resend-otp')) {
+      busy(b, true);
+      try {
+        await api('/api/auth/resend-otp', { method: 'POST', body: { registration_id: registrationId } });
+        toast('Kode baru dikirim.');
+      } finally {
+        busy(b, false);
+      }
+      return;
+    }
     if (b.hasAttribute('data-close')) return modal.close();
     if (b.hasAttribute('data-confirm-cancel')) {
       openModal('<h2>Batalkan peminjaman?</h2><p>Pilih ini bila alat belum kamu terima. Unit yang sudah dipesan akan kembali tersedia. Riwayat pemeriksaan awal tetap tersimpan.</p><button class="danger" data-action="cancel">Ya, batalkan peminjaman</button>');
@@ -588,6 +634,17 @@ document.addEventListener('submit', async (e) => {
       state.user = r.user;
       await refresh();
       shell();
+    } else if (formId === 'register-form') {
+      if (data.password !== data.confirm_password) throw new Error('Konfirmasi password tidak cocok.');
+      data.photo = await readProfile(data.photo);
+      const r = await api('/api/auth/register', { method: 'POST', body: data });
+      registrationId = r.registration_id;
+      renderOtp(r.email);
+    } else if (formId === 'otp-form') {
+      await api('/api/auth/verify-email', { method: 'POST', body: { registration_id: registrationId, otp: data.otp } });
+      registrationId = null;
+      await renderLogin();
+      toast('Akun aktif. Silakan masuk dengan NIM.');
     } else if (formId === 'loan-form') {
       const r = await api('/api/loans', { method: 'POST', body: { ...data, expected_borrower_id: state.user.id } });
       modal.close();
@@ -601,7 +658,7 @@ document.addEventListener('submit', async (e) => {
       await doAction(f.dataset.type, { condition: data.condition, notes: data.notes, components }, b);
     } else if (formId === 'reject-form') await doAction('reject', data, b);
   } catch (error) {
-    if (feedback && (modal.open || formId === 'login-form')) {
+    if (feedback && (modal.open || ['login-form', 'register-form', 'otp-form'].includes(formId))) {
       feedback.textContent = error.message;
       feedback.hidden = false;
       feedback.scrollIntoView({ block: 'nearest' });

@@ -1,0 +1,12 @@
+import { DatabaseSync } from 'node:sqlite';
+import assert from 'node:assert/strict';
+import {createRegistration,verifyPassword} from '../lib/registration.js';
+const db=new DatabaseSync(':memory:');let t=Date.now(),sent;const users=new Map();
+const service=createRegistration({db,otpSecret:'x'.repeat(32),now:()=>t,sendOtp:async x=>{sent=x},findUserByNim:async nim=>users.get(nim),activateStudent:async u=>{users.set(u.nim,u)}});
+const body={name:'Mahasiswa Dummy',nim:'18123456',password:'password dummy unik 123',confirm_password:'password dummy unik 123',email:'ignored@example.com',role:'staff'};
+const r=await service.register(body,'test');assert.equal(sent.to,'18123456@mahasiswa.itb.ac.id');assert.equal(users.size,0);
+await assert.rejects(service.resend(r,'test'),{status:429});
+await assert.rejects(service.verify({...r,otp:'abcdef'},'test'),{status:400});
+t+=61000;await service.resend(r,'test');t+=300001;await assert.rejects(service.verify({...r,otp:sent.otp},'test'),{status:400});
+await service.resend(r,'test');await service.verify({...r,otp:sent.otp},'test');assert.equal(users.size,1);assert.equal(users.get(body.nim).role,'student');assert(await verifyPassword(body.password,users.get(body.nim).password_hash));assert(!(await verifyPassword('wrong',users.get(body.nim).password_hash)));await assert.rejects(service.verify({...r,otp:sent.otp},'test'),{status:400});await assert.rejects(service.register(body,'test'),{status:409});
+console.log('PASS: domain, cooldown, wrong OTP, expiry, activation, role, hashing, replay, duplicate');
