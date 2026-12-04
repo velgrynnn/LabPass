@@ -14,7 +14,9 @@ Memerlukan Node.js **22.18 atau lebih baru** dengan `node:sqlite` dan npm. Versi
 
 Jika muncul pesan `node is not recognized`, buka Command Prompt baru setelah instalasi. Jika `node -v` masih gagal, jalankan ulang installer Node.js dan periksa opsi **Add to PATH**.
 
-Jika port sedang digunakan, atur `$env:PORT=8790` pada PowerShell sebelum `npm start`, lalu buka port tersebut. Server hanya menerima koneksi dari komputer lokal.
+Jika port sedang digunakan, atur `$env:PORT=8790` pada PowerShell sebelum `npm start`, lalu buka port tersebut. Secara default server hanya menerima koneksi dari komputer lokal (`127.0.0.1`). `LABPASS_HOST` mengubah alamat ini dan hanya dipakai di dalam container hosting.
+
+Untuk mencoba registrasi mahasiswa dengan OTP yang dicetak di terminal (tanpa email), klik dua kali `Mulai-Demo-Registrasi.cmd`. Lihat [Registrasi mahasiswa](#registrasi-mahasiswa).
 
 ### Mengambil perbaikan terbaru
 
@@ -32,7 +34,7 @@ Hentikan server dengan `Ctrl+C`, lalu di GitHub Desktop pilih repo LabPass, klik
 
 Foto opsional. Sistem mengelompokkan foto berdasarkan tahap peminjaman. Setelah petugas menyimpan pemeriksaan, foto tahap itu dikunci selama menunggu konfirmasi. Foto pada database versi lama ditampilkan sebagai **Foto lama, tahap belum tercatat**. Bukti dan arsip lama tetap dapat diverifikasi.
 
-Masukkan ID akun pada form login. Semua kata sandi dummy adalah `demo123`.
+Masukkan ID akun atau NIM pada form login. Semua kata sandi akun dummy adalah `demo123`. Akun mahasiswa baru juga dapat dibuat lewat [registrasi](#registrasi-mahasiswa) dan login dengan NIM.
 
 | ID | Peran | Nama simulasi |
 |---|---|---|
@@ -73,18 +75,18 @@ Reset menolak berjalan jika server masih aktif. Ia berlaku untuk folder `data` b
 5. **Mahasiswa:** ajukan pengembalian. Alat belum langsung tersedia.
 6. **Petugas:** periksa pengembalian, isi jumlah kelengkapan dan kondisi alat.
 7. **Mahasiswa:** buka ulang detail dan konfirmasi hasil pemeriksaan. Transaksi selesai. Alat lengkap/baik tersedia kembali; alat rusak atau kurang lengkap masuk pemeriksaan.
-8. **Keduanya:** pada riwayat, pilih Verifikasi. Periksa kecocokan database, arsip asli, komitmen chain, identitas saat ini, dan foto yang masuk bukti. Coba Simulasikan NIM berubah: hanya salinan JSON kandidat yang berubah, sehingga hasil kandidat tidak cocok.
+8. **Keduanya:** pada riwayat, pilih Verifikasi. Periksa kecocokan database, arsip asli, komitmen chain, identitas saat ini, dan foto yang masuk bukti. Bagian **Rantai hash alat** menunjukkan bukti ini tersambung ke bukti sebelumnya untuk alat yang sama. Coba Simulasikan NIM berubah: hanya salinan JSON kandidat yang berubah, sehingga hasil kandidat tidak cocok.
 
-Petugas dapat menolak pengajuan dengan alasan. Mahasiswa dapat membatalkan sebelum mengonfirmasi penerimaan alat, termasuk setelah pemeriksaan awal petugas. Alat yang selesai diperiksa dapat ditandai tersedia oleh petugas. Proses perbaikan dan pengadaan belum dimodelkan.
+Petugas dapat menolak pengajuan dengan alasan. Mahasiswa dapat membatalkan sebelum mengonfirmasi penerimaan alat, termasuk setelah pemeriksaan awal petugas. Alat yang selesai diperiksa dapat ditandai tersedia oleh petugas; aktor, waktu, dan tx hash-nya tercatat di riwayat alat. Proses perbaikan dan pengadaan belum dimodelkan.
 
 ## Scope dan keputusan sementara
 
 - Satu lab, delapan unit alat, satu unit per pengajuan. Dua board RL mempunyai ID internal berbeda. ID tersebut bukan nomor inventaris resmi.
-- Lima mahasiswa dummy dan dua akun petugas; akun tidak dihapus setiap pergantian semester.
+- Lima mahasiswa dummy dan dua akun petugas; akun tidak dihapus setiap pergantian semester. Mahasiswa tambahan dapat mendaftar sendiri dengan NIM dan OTP.
 - Pak Zaenal dan petugas PKL memakai peran aplikasi `staff`. Ini penyederhanaan operasional MVP, bukan klaim struktur jabatan resmi.
 - Nama dosen hanya informasi pengajuan. Persetujuan dosen, Bu Irma, kaprodi, dan hierarki aset belum menjadi tahapan sistem; perlu dikonfirmasi sebelum penggunaan nyata.
 - Beberapa mahasiswa boleh mengajukan unit yang sama saat tersedia. Persetujuan pertama memesan unit secara eksklusif; ini bukan penjadwalan kalender atau reservasi per jam.
-- Tidak mencakup sengketa, ganti rugi, pengadaan, penghapusan aset, pembayaran, WhatsApp, SSO kampus, atau deployment publik.
+- Tidak mencakup sengketa, ganti rugi, pengadaan, penghapusan aset, pembayaran, WhatsApp, atau SSO kampus. Konfigurasi hosting (Docker, Caddy) tersedia di [PANDUAN-HOSTING.md](PANDUAN-HOSTING.md), tetapi belum pernah dijalankan sebagai layanan publik.
 
 ## Arsitektur
 
@@ -103,7 +105,7 @@ flowchart LR
 
 Frontend: HTML/CSS/JavaScript tanpa dependensi CDN. Backend: Node.js HTTP dengan sesi cookie HttpOnly, pemeriksaan peran dan kepemilikan. Database: SQLite dengan foreign key, transaksi, dan indeks unik untuk mencegah dua peminjaman aktif atas satu unit. Blockchain: Ganache EVM lokal, ethers, dan solc. Kontrak dikompilasi dan dipasang otomatis saat aplikasi pertama dijalankan, lalu digunakan kembali setelah restart.
 
-Tabel dibuat dan diisi otomatis dalam `lib/database.js`: `users`, `assets`, `asset_components`, `loans`, `loan_events`, `evidence_records`, `attachments`, `chain_ops`.
+Tabel dibuat dan diisi otomatis dalam `lib/database.js`: `users` (termasuk kolom `email`, `email_verified_at`, `profile_photo` untuk akun hasil registrasi), `assets`, `asset_components`, `loans`, `loan_events`, `evidence_records`, `attachments`, `chain_ops`, dan `asset_events` (kejadian tingkat alat, misalnya petugas menandai alat selesai diperiksa). `lib/registration.js` menambah `registration_pending` dan `registration_rate`. Migrasi berjalan otomatis saat server start dan tidak menghapus data lama.
 
 Status peminjaman:
 
@@ -133,12 +135,14 @@ Baris kedua pada jalur utama melanjutkan `BORROWED`. Status alat terpisah: AVAIL
 | `requestReturn` | peminjam | Borrowed → ReturnRequested | — |
 | `inspectReturn` | Staff | ReturnRequested → ReturnPending | wajib |
 | `confirmReturn` | peminjam | ReturnPending → Closed, unit dilepas | wajib |
-| `releaseAsset` | Staff | unit perlu pemeriksaan → boleh dipinjam | — |
+| `releaseAsset` | Staff | unit perlu pemeriksaan → boleh dipinjam | — (dicatat juga di tabel `asset_events`) |
 | `recordEvidence` | admin | — (hanya untuk peminjaman sebelum v2) | wajib |
 
 Custom error: `Unauthorized`, `NotStudent`, `NotStaff`, `NotBorrower`, `LoanExists`, `LoanNotFound`, `InvalidStatus(status)`, `AssetUnavailable`, `AssetInUse`, `AlreadyRecorded`, `EmptyDigest`, `ZeroAddress`.
 
 Event: `LoanStatusChanged(loanId, assetId, actor, from, to)`, `EvidenceRecorded(recordId, assetId, loanId, digest, previousDigest, recordedAt)`, `AssetReleased(assetId, actor)`, `RoleSet(account, role)`. `assetId` di-*index*, sehingga riwayat satu alat dapat dibaca langsung dari log kontrak. `previousDigest` menyambungkan setiap bukti dengan bukti sebelumnya pada alat yang sama.
+
+Kontrak tidak berubah sejak v2. Rantai hash dan catatan pemeriksaan alat pada revisi final ditambahkan di aplikasi, memakai event yang sudah ada.
 
 ID peminjaman dan ID alat disimpan sebagai teks `bytes32` (misalnya `LOAN-3470BDDF`, `LP-OSC-001`) agar terbaca di Remix. ID bukti memakai `keccak256(ID bukti)`.
 
@@ -164,6 +168,20 @@ Kontrak juga membuktikan **wallet mana** yang menjalankan setiap perubahan statu
 
 **Model kepercayaan MVP: wallet per akun, tetapi custodial.** Setiap akun punya alamat sendiri, namun kunci semua wallet dibuat dari satu seed yang dipegang backend. Artinya kontrak membuktikan aturan dan urutan dijalankan oleh wallet yang tepat, tetapi belum membuktikan bahwa orangnya sendiri yang menekan tombol, karena backend tetap bisa menandatangani atas nama siapa pun. Administrator backend tetap dipercaya mengautentikasi pengguna dan memasukkan data. Ini belum membuktikan bahwa peminjam benar-benar menerima alat secara fisik, dan belum tahan terhadap pengelola komputer yang mengganti seluruh database serta chain lokal. Langkah lanjut untuk menghilangkan ketergantungan ini adalah wallet milik pengguna (misalnya MetaMask) dan jaringan yang tidak dikendalikan satu pihak.
 
+### Rantai hash bukti per alat
+
+Bukti baru memakai schema `labpass-evidence-v2` dengan field `previousDigest`: hash bukti sebelumnya untuk alat yang sama, atau `null` untuk bukti pertama. Bukti lama (`labpass-evidence-v1`) tidak diubah dan tetap terverifikasi. Dialog **Verifikasi** menampilkan bagian **Rantai hash alat**:
+
+- `previousDigest` di bukti dibandingkan dengan bukti sebelumnya untuk alat itu di database;
+- isi bukti sebelumnya diperiksa masih cocok dengan hash tersimpannya;
+- `previousDigest` dibandingkan dengan `previousDigest` pada event `EvidenceRecorded` di kontrak.
+
+Teruji (`test/evidence-chain.test.js`): jika isi satu bukti di tengah rantai diubah, bukti sesudahnya melaporkan isi bukti sebelumnya tidak utuh. Jika isi **dan** hash tersimpan sama-sama diganti agar database terlihat konsisten, bukti itu tidak cocok lagi dengan chain dan bukti sesudahnya melaporkan `previousDigest` tidak cocok dengan database, sementara event kontrak masih menyimpan hash asli. Peminjaman yang dibuat sebelum v2 dicatat lewat `recordEvidence`, sehingga rantainya hanya diperiksa di database.
+
+### Catatan pemeriksaan alat
+
+Tombol **Tandai sudah diperiksa & tersedia** mencatat aktor, waktu, kondisi sebelumnya, dan tx hash `releaseAsset` di tabel `asset_events`. Catatan ini tampil di modal detail alat dan di **Riwayat on-chain alat**, yang mencocokkan event `AssetReleased` dengan catatan aplikasi lewat tx hash. Pada database lama, `releaseAsset` yang dulu hanya ada di antrian transaksi dipulihkan otomatis tanpa duplikat.
+
 Jika NIM pada tabel akun diubah, pemeriksaan identitas saat ini akan berbeda dari snapshot bukti lama. Arsip asli menyimpan identitas pada saat pencatatan; komitmen on-chain membantu memeriksa keutuhannya. **Hash tidak dapat mengembalikan NIM atau foto yang hilang.** Arsip asli dan backup tetap diperlukan. Untuk demo perubahan kandidat, sistem tidak menyentuh database atau arsip asli.
 
 ## Penyimpanan dan backup
@@ -175,7 +193,8 @@ Folder `data/` diabaikan Git dan berisi:
 - `uploads/`: foto dengan nama file internal acak.
 - `chain/`: riwayat EVM lokal.
 - `contract.json`: alamat kontrak v2, alamat kontrak lama (legacy), daftar wallet akun, dan informasi deployment.
-- `wallet-seed.json`: rahasia pembentuk akun admin dan semua wallet akun lokal. Jangan dibagikan atau diunggah.
+- `wallet-seed.json`: rahasia pembentuk akun admin dan semua wallet akun lokal, termasuk wallet akun hasil registrasi. Jangan dibagikan atau diunggah.
+- `otp-secret`: kunci HMAC untuk kode OTP registrasi. Jangan dibagikan.
 
 Hentikan aplikasi, lalu salin **seluruh folder data** untuk backup yang konsisten. Jangan hanya menyalin SQLite atau hanya chain. Jangan menghapus `wallet-seed.json` ketika memakai chain lama. Saat memindahkan kode untuk kerja kelompok, bagikan kode serta `package-lock.json`; setiap anggota dapat menghasilkan data dan chain lokal sendiri.
 
@@ -185,9 +204,9 @@ Menghapus folder data berarti menghilangkan seluruh transaksi demo dan bukti lok
 
 Untuk demo smart contract di browser, ikuti [Panduan uji Remix VM](PANDUAN-TESTING.md#uji-smart-contract-di-remix-vm). Kontrak yang dipakai adalah [LabPass.sol](contracts/LabPass.sol). Untuk menguji alur aplikasi lengkap dengan Ganache lokal, ikuti [uji utama](PANDUAN-TESTING.md#uji-utama).
 
-`npm test` menjalankan 22 pengujian dengan database dan chain terpisah di direktori sementara. `npm run check` memeriksa sintaks JavaScript.
+`npm test` menjalankan 33 pengujian (23 tes ditambah 10 subtes) dengan database dan chain terpisah di direktori sementara. `npm run check` memeriksa sintaks JavaScript.
 
-Teruji: hak akses pemilik/petugas, pemesanan unit eksklusif, kelengkapan wajib, konfirmasi peminjam, lifecycle pengembalian, deteksi perubahan identitas/arsip/JSON kandidat, hash foto, kegagalan chain serta retry, dan persistensi kontrak/admin/wallet/bukti setelah restart. Khusus kontrak v2 (`test/contract-v2.test.js`): status kontrak sama dengan database di setiap tahap dan dikirim dari wallet aktor, penolakan `NotStaff`, `NotStudent`, `NotBorrower`, `InvalidStatus`, `LoanNotFound`, `LoanExists`, `AssetUnavailable`, `AssetInUse`, `Unauthorized`, `EmptyDigest`, rantai `previousDigest` per alat, uji penolakan dari aplikasi menghasilkan tx gagal (status 0) di blok, peminjaman lama tetap berjalan, dan retry tidak mengirim transaksi ganda. `test/chain.test.js` juga menguji upgrade dari folder data v1. Browser juga diuji untuk alur pengajuan sampai selesai, verifikasi kandidat yang diubah, dan tampilan 390 px.
+Teruji: hak akses pemilik/petugas, pemesanan unit eksklusif, kelengkapan wajib, konfirmasi peminjam, lifecycle pengembalian, deteksi perubahan identitas/arsip/JSON kandidat, hash foto, kegagalan chain serta retry, dan persistensi kontrak/admin/wallet/bukti setelah restart. Khusus kontrak v2 (`test/contract-v2.test.js`): status kontrak sama dengan database di setiap tahap dan dikirim dari wallet aktor, penolakan `NotStaff`, `NotStudent`, `NotBorrower`, `InvalidStatus`, `LoanNotFound`, `LoanExists`, `AssetUnavailable`, `AssetInUse`, `Unauthorized`, `EmptyDigest`, rantai `previousDigest` per alat, uji penolakan dari aplikasi menghasilkan tx gagal (status 0) di blok, peminjaman lama tetap berjalan, dan retry tidak mengirim transaksi ganda. `test/chain.test.js` juga menguji upgrade dari folder data v1. Revisi final menambah: rantai hash `previousDigest` dan deteksi perubahan bukti di tengah rantai (`test/evidence-chain.test.js`), catatan `releaseAsset` di `asset_events` beserta pemulihan data lama (`test/asset-events.test.js`), registrasi dengan OTP, cooldown, kedaluwarsa, replay, dan NIM ganda (`test/registration.test.js`), serta pemeriksaan `LABPASS_ALLOWED_ORIGIN` termasuk dengan server sungguhan (`test/origin.test.js`). Browser juga diuji untuk alur pengajuan sampai selesai, verifikasi kandidat yang diubah, dan tampilan 390 px.
 
 Ganache dapat menampilkan peringatan µWS lalu memakai implementasi JavaScript pada Node 22 Windows. SQLite juga dapat menampilkan ExperimentalWarning. Pada lingkungan yang diuji, keduanya tidak menghalangi aplikasi atau pengujian.
 
@@ -195,6 +214,33 @@ Ganache dapat menampilkan peringatan µWS lalu memakai implementasi JavaScript p
 
 Review alur dengan anggota kelompok, pilih data alat dummy yang paling familiar, dan konfirmasi batas persetujuan petugas/dosen. Sebelum dipakai lab sungguhan, perlu keputusan identitas resmi, pengelolaan akun, persetujuan institusi, backup terpisah, dan siapa yang menjalankan node/kunci. Integrasi SSO atau wallet serta deployment testnet merupakan pengembangan lanjutan, belum termasuk MVP ini.
 
-## Registrasi mahasiswa (tambahan)
+## Registrasi mahasiswa
 
-Lihat [PANDUAN-REGISTRASI.md](PANDUAN-REGISTRASI.md). Untuk demo OTP lokal gunakan `Mulai-Demo-Registrasi.cmd`.
+Mahasiswa dapat mendaftar dengan nama, NIM 8 digit, dan password minimal 15 karakter. Email selalu dibentuk dari NIM (`NIM@mahasiswa.itb.ac.id`), lalu kode OTP 6 digit dikirim ke email itu. Setelah OTP benar, backend menyiapkan wallet custodial untuk akun baru, memberi role Student di kontrak, lalu mahasiswa login dengan NIM. Foto profil opsional dan tidak ditulis on-chain.
+
+Untuk uji lokal tanpa email, jalankan `Mulai-Demo-Registrasi.cmd` atau set `LABPASS_OTP_MODE=demo`. OTP lalu dicetak di terminal server. Detail, ketentuan keamanan, dan konfigurasi email nyata ada di [PANDUAN-REGISTRASI.md](PANDUAN-REGISTRASI.md).
+
+Uji manual via API (OTP demo, folder data sementara, 4 Desember 2026): registrasi NIM dummy `18123456`, OTP dari log, OTP salah ditolak, NIM ganda ditolak (409), login dengan NIM, pengajuan disetujui `staff-zaenal` dan diserahkan, konfirmasi penerimaan dikirim dari wallet mahasiswa baru, rantai hash bukti cocok, uji `NotBorrower` menghasilkan tx status 0. Setelah server di-restart, akun yang sama tetap login dengan wallet yang sama. Pengiriman email Brevo nyata belum diuji.
+
+## Demo lewat HTTPS
+
+Server menolak POST jika header `Origin` tidak dikenal, untuk mencegah situs lain mengirim permintaan atas nama sesi login (CSRF). Lewat Cloudflare Tunnel atau Caddy, browser mengirim `Origin: https://domain`, sehingga tanpa pengaturan tambahan login gagal dengan pesan **Origin tidak diizinkan**.
+
+Isi `LABPASS_ALLOWED_ORIGIN` dengan **satu** origin HTTPS persis, misalnya `https://labpass-demo.southeastasia.cloudapp.azure.com`. Aturannya:
+
+- Hanya origin itu yang ditambahkan. Aturan lama mode lokal tetap: permintaan tanpa `Origin` dan `http://<host>` tetap diterima.
+- Server menolak start jika nilainya tidak aman: wildcard `*`, `http://`, path, query, user/password, atau beberapa origin dipisah koma.
+- Pada mode publik (`LABPASS_PUBLIC=1`) variabel ini diabaikan dengan peringatan; mode publik tetap hanya memakai `LABPASS_PUBLIC_ORIGIN`.
+
+Teruji di `test/origin.test.js` dan dengan curl yang meniru permintaan lewat proxy (`Host` dan `Origin` domain HTTPS): tanpa variabel ini login ditolak 403, dengan variabel ini login berhasil, origin lain tetap 403. Belum diuji lewat Cloudflare Tunnel atau Caddy sungguhan.
+
+Perhatian untuk mode demo yang bisa diakses dari internet: akun dummy dengan kata sandi `demo123` ikut aktif, cookie belum diberi flag `Secure`, dan semua permintaan terlihat berasal dari IP proxy sehingga batas percobaan login per IP berlaku bersama. Nyalakan hanya selama demo. Untuk layanan yang dibuka lebih lama, gunakan mode publik pada [PANDUAN-HOSTING.md](PANDUAN-HOSTING.md).
+
+## Keterbatasan dan rencana lanjutan
+
+- **Kunci custodial.** Setiap akun punya wallet sendiri, tetapi semua kunci dibentuk dari seed yang dipegang backend. Kontrak membuktikan wallet mana yang bertindak, bukan bahwa orangnya sendiri yang menekan tombol. Rencana: wallet milik pengguna (misalnya MetaMask) untuk tanda tangan konfirmasi.
+- **Ganache.** Chain berjalan di dalam proses backend (Ganache 7.9.2). Consensys mengumumkan penghentian pengembangan Truffle dan Ganache pada 2023. Rencana: pindah ke Hardhat atau Foundry untuk node lokal dan pengujian kontrak, lalu ke testnet publik. JSON-RPC Ganache sengaja tidak dibuka, sehingga Remix tidak bisa membaca chain aplikasi; uji Remix memakai Remix VM terpisah.
+- **Belum ada uji beban.** Semua pengujian memakai satu server dan beberapa akun. Kapasitas pengguna bersamaan dan kebutuhan RAM belum diukur.
+- **Belum ada wallet milik pengguna**, SSO kampus, reset password, maupun verifikasi status mahasiswa aktif.
+- **Data dummy.** Akun dummy, unit alat, dan nomor inventaris adalah data simulasi, bukan data resmi ITB. Hasil wawancara atau observasi lab tidak berasal dari kode ini.
+- Satu instance backend; sesi dan rate limit disimpan di memori dan hilang saat restart.

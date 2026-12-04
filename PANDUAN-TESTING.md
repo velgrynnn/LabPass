@@ -6,7 +6,7 @@ Jalankan alur utama bersama kelompok terlebih dahulu. Sisihkan sekitar 15–20 m
 
 Kerjakan satu alur normal di bagian **Uji utama**, lalu satu penolakan kontrak di bagian **Uji penolakan kontrak dari aplikasi**. Ambil screenshot aplikasi seperti daftar di bagian akhir, ditambah dialog **Ditolak: NotBorrower**. Uji Remix menjadi cadangan. Dua hasil verifikasi dapat digabung dalam satu gambar perbandingan agar slide ringkas. Masukkan ID pinjaman dan tx hash pada keterangan gambar. Simpan screenshot langkah lain sebagai lampiran bila diperlukan.
 
-Login manual memakai ID yang terdaftar, misalnya **Dimas** dengan `mhs-4` dan **Petugas PKL** dengan `staff-pkl`. Kata sandi keduanya `demo123`. Nama seperti `Dimas` atau NIM pribadi tidak digunakan sebagai ID login pada data dummy ini. Contoh alur di bawah menggunakan Alya dan Pak Zaenal dengan hak akses yang sama.
+Login manual memakai ID yang terdaftar, misalnya **Dimas** dengan `mhs-4` dan **Petugas PKL** dengan `staff-pkl`. Kata sandi keduanya `demo123`. Nama seperti `Dimas` tidak digunakan sebagai ID login. Akun mahasiswa hasil [registrasi](PANDUAN-REGISTRASI.md) login dengan NIM dummy-nya; jangan memakai NIM atau data pribadi sungguhan untuk uji kelompok. Contoh alur di bawah menggunakan Alya dan Pak Zaenal dengan hak akses yang sama.
 
 Kedua peran harus menggunakan server yang sama. Dua laptop yang masing-masing membuka server `127.0.0.1` akan membaca database lokal masing-masing. Untuk demo, jalankan dua peran pada satu komputer melalui browser biasa dan Incognito.
 
@@ -27,7 +27,7 @@ Saat berpindah peran, klik **Perbarui status** pada halaman detail transaksi. Di
 | 2 | **Pak Zaenal.** Buka pengajuan dan klik **Setujui pengajuan**. | Transaksi **Disetujui**, unit **Dipesan**. |
 | 3 | **Pak Zaenal.** Klik **Catat serah terima**. Pilih **Baik**, isi kelengkapan sesuai jumlah standar. Bila memakai foto, unggah pada bagian **Foto serah terima awal** di formulir ini, tunggu unggahan selesai, lalu simpan. | Status **Konfirmasi pengambilan**. Riwayat serah terima menunjukkan **Tercatat on-chain**. Foto tahap ini terkunci sampai peminjam mengonfirmasi. |
 | 4 | **Alya.** Buka ulang transaksi, klik **Konfirmasi penerimaan alat**, lalu setujui rekaman. | Transaksi dan unit **Dipinjam**. Konfirmasi peminjam muncul sebagai kejadian baru. |
-| 5 | **Alya.** Pada riwayat konfirmasi, klik **Verifikasi**. Periksa hasil dan catat hash transaksi. | Rekaman database, arsip asli, komitmen blockchain, dan identitas saat ini menunjukkan **Cocok**. Hash transaksi dan nomor blok tampil. |
+| 5 | **Alya.** Pada riwayat konfirmasi, klik **Verifikasi**. Periksa hasil dan catat hash transaksi. | Rekaman database, arsip asli, komitmen blockchain, dan identitas saat ini menunjukkan **Cocok**. Bagian **Rantai hash alat** menampilkan `previousDigest` (hash bukti serah terima) dengan baris database, isi bukti sebelumnya, dan event kontrak **Cocok**. Hash transaksi dan nomor blok tampil. |
 | 6 | **Alya.** Di jendela yang sama, klik **Simulasikan NIM berubah**. | Baris **JSON kandidat yang diperiksa** menunjukkan **Tidak cocok**. Hasil untuk arsip asli dan komitmen blockchain tetap **Cocok**. |
 | 7 | **Alya.** Tutup verifikasi dan klik **Ajukan pengembalian**. | Transaksi **Menunggu pemeriksaan**. Unit masih **Dipinjam** sampai diperiksa. |
 | 8 | **Pak Zaenal.** Klik **Perbarui status**, lalu **Periksa pengembalian**. Isi kondisi **Baik** dan semua kelengkapan sesuai standar. Foto opsional ditambahkan pada **Foto pengembalian** sebelum menyimpan. | Transaksi **Konfirmasi pengembalian**. Foto pengembalian masuk bukti tahap ini. |
@@ -40,6 +40,9 @@ Simulasi pada langkah 6 mengedit salinan JSON bukti. NIM asli pada database teta
 | Skenario | Cara menguji dan hasil yang diharapkan |
 | --- | --- |
 | Kelengkapan kurang | Buat transaksi baru untuk ADALM-Pluto jika tersedia. Saat pemeriksaan **pengembalian**, isi jumlah kabel coax `0`. Setelah mahasiswa mengonfirmasi, transaksi **Selesai** dan unit **Perlu pemeriksaan**. |
+| Tandai sudah diperiksa | Lanjutan skenario di atas. Petugas membuka alat di inventaris dan klik **Tandai sudah diperiksa & tersedia**. Unit kembali **Tersedia**. Modal alat menampilkan **Riwayat pemeriksaan alat** (waktu, petugas, tx `releaseAsset`). Di **Riwayat on-chain alat**, baris terakhir menulis catatan aplikasi dan **aktor cocok**. Mahasiswa tidak melihat tombol ini. |
+| Rantai hash beberapa bukti | Setelah satu peminjaman selesai, buka **Verifikasi** pada bukti pertama dan terakhir. Bukti pertama menulis `previousDigest` **— (bukti pertama untuk alat ini)**; bukti berikutnya menunjuk hash bukti sebelumnya. Bandingkan dengan kolom **sebelumnya** pada **Riwayat on-chain alat**. |
+| Registrasi mahasiswa | Jalankan `Mulai-Demo-Registrasi.cmd`. Ikuti [PANDUAN-REGISTRASI.md](PANDUAN-REGISTRASI.md) dengan NIM dummy `18123456`. OTP muncul di terminal. Setelah login dengan NIM, ajukan alat dan lanjutkan alur utama dengan `staff-zaenal`. |
 | Peminjaman ganda | Sebelum persetujuan, ajukan satu unit yang sama dari Alya dan Bima (`mhs-2`). Setujui satu pengajuan. Coba setujui pengajuan kedua. Persetujuan kedua harus ditolak dan transaksi pertama tetap berjalan. |
 | Akses akun lain | Masuk sebagai Bima. Daftar **Peminjaman saya** hanya menampilkan pengajuan Bima. Pengajuan Alya tetap terlihat dari akun petugas. |
 | Foto opsional | Tambah foto dummy PNG/JPEG maksimal 3 MB sebelum mencatat serah terima. Pada verifikasi bukti serah terima tersebut, baris foto menunjukkan **Cocok**. |
@@ -116,4 +119,4 @@ Ambil tiga tangkapan layar dari transaksi yang sama.
 
 Pakai gambar pertama untuk bagian **Implementation** dan dua gambar berikutnya untuk menunjukkan apa yang diuji di bagian **Blockchain Fit** atau demo. Brief UAS memberi maksimum tujuh menit untuk keseluruhan presentasi dan demo. Siapkan satu transaksi yang sudah selesai, tampilkan riwayat, salin tx hash, lalu buka verifikasi dan simulasi perubahan NIM. Tunjukkan satu penolakan kontrak dari aplikasi (NotBorrower) dan riwayat on-chain alat. Simpan tangkapan layar uji Remix sebagai cadangan.
 
-Jika ingin menjalankan cek teknis yang sudah ada, gunakan `npm test` dari folder LabPass. Catat hasil uji otomatis dan hasil uji browser kelompok secara terpisah.
+Jika ingin menjalankan cek teknis yang sudah ada, gunakan `npm test` dari folder LabPass. Hasil yang diharapkan: 33 tes lulus, 0 gagal. Pesan µWS dari Ganache dan ExperimentalWarning SQLite itu normal. Catat hasil uji otomatis dan hasil uji browser kelompok secara terpisah.
