@@ -8,11 +8,16 @@ import { LabService, AppError, REJECTION_SCENARIOS } from './lib/service.js';
 import { openChain } from './lib/chain.js';
 import { createRegistration, verifyPassword } from './lib/registration.js';
 import { acquireStoreLock } from './lib/store-lock.js';
+import { parseAllowedOrigin, originAllowed } from './lib/origin.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const publicMode = process.env.LABPASS_PUBLIC === '1';
 const publicOrigin = process.env.LABPASS_PUBLIC_ORIGIN;
 if (publicMode && (!publicOrigin || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(publicOrigin) || !process.env.BREVO_API_KEY || !process.env.LABPASS_EMAIL_FROM || process.env.LABPASS_OTP_MODE === 'demo' || process.env.LABPASS_DEMO_SHORTCUTS === '1')) throw new Error('Mode publik membutuhkan HTTPS origin, Brevo, dan OTP nyata tanpa demo.');
+// Mode demo lewat HTTPS (Cloudflare Tunnel / Caddy): izinkan tepat satu origin HTTPS tambahan.
+// Mode publik tetap hanya memakai LABPASS_PUBLIC_ORIGIN.
+const allowedOrigin = publicMode ? null : parseAllowedOrigin(process.env.LABPASS_ALLOWED_ORIGIN);
+if (publicMode && process.env.LABPASS_ALLOWED_ORIGIN) console.warn('LABPASS_ALLOWED_ORIGIN diabaikan pada mode publik; gunakan LABPASS_PUBLIC_ORIGIN.');
 const dataDir = process.env.LABPASS_DATA_DIR || path.join(root, 'data');
 fs.mkdirSync(dataDir, { recursive: true });
 const releaseStore = acquireStoreLock(dataDir);
@@ -102,7 +107,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://127.0.0.1:${port}`);
     const route = url.pathname;
-    if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method) && (publicMode ? req.headers.origin !== publicOrigin : req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)) {
+    if (!originAllowed({ method: req.method, origin: req.headers.origin, host: req.headers.host, publicMode, publicOrigin, allowedOrigin })) {
       throw new AppError('Origin tidak diizinkan.', 403);
     }
 
@@ -234,6 +239,7 @@ const server = http.createServer(async (req, res) => {
 await service.flushEvidence();
 server.listen(port, process.env.LABPASS_HOST || '127.0.0.1', () => {
   console.log(`LabPass siap: http://127.0.0.1:${port}`);
+  if (allowedOrigin) console.log(`Origin HTTPS tambahan yang diizinkan: ${allowedOrigin}`);
   console.log(`Database SQLite aktif. Blockchain: ${chain ? `Ethereum lokal, chain ID 1337, kontrak v${chain.metadata.version} ${chain.metadata.address}` : 'belum tersedia (bukan simulasi sukses)'}.`);
   if (chain?.metadata.legacy?.length) console.log(`Kontrak lama tetap dibaca untuk bukti sebelumnya: ${chain.metadata.legacy.map(item => item.address).join(', ')}`);
   console.log('Gunakan ID akun dan kata sandi pada README untuk masuk.');
