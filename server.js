@@ -238,8 +238,9 @@ const server = http.createServer(async (req, res) => {
 
 await service.flushEvidence();
 server.listen(port, process.env.LABPASS_HOST || '127.0.0.1', () => {
-  console.log(`LabPass siap: http://127.0.0.1:${port}`);
+  // Dicetak sebelum "LabPass siap" agar sudah ada di log saat penanda siap terlihat (dipakai test/origin.test.js).
   if (allowedOrigin) console.log(`Origin HTTPS tambahan yang diizinkan: ${allowedOrigin}`);
+  console.log(`LabPass siap: http://127.0.0.1:${port}`);
   console.log(`Database SQLite aktif. Blockchain: ${chain ? `Ethereum lokal, chain ID 1337, kontrak v${chain.metadata.version} ${chain.metadata.address}` : 'belum tersedia (bukan simulasi sukses)'}.`);
   if (chain?.metadata.legacy?.length) console.log(`Kontrak lama tetap dibaca untuk bukti sebelumnya: ${chain.metadata.legacy.map(item => item.address).join(', ')}`);
   console.log('Gunakan ID akun dan kata sandi pada README untuk masuk.');
