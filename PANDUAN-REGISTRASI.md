@@ -1,6 +1,6 @@
 # LabPass v2 — Registrasi mahasiswa
 
-Paket ini berasal dari branch `origin/contract-v2` (commit 2499c4b) di ZIP yang diberikan, bukan working tree main v1. Tidak menyertakan database lama, node_modules, .git, file OCR, atau kredensial. Backup folder data dan source project lama sebelum memindahkan perubahan. Jangan reset data untuk melakukan upgrade.
+Fitur registrasi ditambahkan di atas kontrak v2 dan sudah digabung dengan revisi final (rantai hash bukti dan catatan pemeriksaan alat) di branch `final`. Migrasi database berjalan otomatis; backup seluruh folder data sebelum memakai versi baru dan jangan reset data hanya untuk upgrade.
 
 ## 1. Uji lokal tanpa email
 
@@ -12,9 +12,9 @@ Paket ini berasal dari branch `origin/contract-v2` (commit 2499c4b) di ZIP yang 
    $env:LABPASS_DATA_DIR = "$PWD/data/registration-demo"
    npm start
    ```
-3. Buka http://127.0.0.1:8787, klik Daftar akun mahasiswa. Gunakan nama dummy, NIM 18123456, password unik minimal 15 karakter, dan foto dummy jika diinginkan.
+3. Buka http://127.0.0.1:8787, klik **Daftar akun mahasiswa**. Gunakan nama dummy, NIM 18123456, password unik minimal 15 karakter, dan foto dummy jika diinginkan. Password yang diawali `password`, `qwerty`, atau `1234567890`, atau berisi satu karakter berulang, ditolak.
 4. OTP demo dicetak di terminal server. Masukkan kode tersebut, kemudian login dengan NIM dan password baru.
-5. Pilih alat dan buat pengajuan. Periksa status kontrak. Akun `staff-zaenal` / `demo123` tetap dapat dipakai pada mode pengujian untuk persetujuan.
+5. Pilih alat dan buat pengajuan. Periksa status kontrak. Akun `staff-zaenal` / `demo123` tetap dapat dipakai pada mode pengujian untuk persetujuan. Setelah mahasiswa mengonfirmasi penerimaan, buka **Verifikasi** pada bukti terbaru: bagian **Rantai hash alat** harus **Cocok**.
 6. Restart server menggunakan konfigurasi yang sama dan pastikan wallet mahasiswa tidak berubah.
 
 Mode demo **bukan verifikasi email nyata** dan hanya untuk data dummy. Gunakan folder data yang terpisah (script demo sudah melakukannya). Jangan gunakan database demo untuk deployment nyata.
@@ -46,8 +46,20 @@ Jangan masukkan key asli ke source code, Git, screenshot, atau chat. Jalankan de
 
 ## 4. Pengujian
 
-`npm run check` dan `npm test` (23 tes termasuk modul registrasi). Uji API lokal tambahan dilakukan dengan OTP demo: registrasi, verifikasi, login NIM, role student, pengajuan tercatat on-chain, serta alamat wallet mahasiswa dan staf tetap setelah restart. Pengujian browser manual dan pengiriman Brevo nyata belum dilakukan.
+`npm run check` dan `npm test` (33 tes; modul registrasi ada di `test/registration.test.js`: domain email dari NIM, cooldown resend, OTP salah, kedaluwarsa, aktivasi, role student, hash password, replay, NIM ganda).
+
+Uji API lokal dengan OTP demo dan folder data sementara (4 Desember 2026, branch `final`):
+
+- registrasi NIM 18123456 → email `18123456@mahasiswa.itb.ac.id`, OTP tercetak di log;
+- OTP salah ditolak, OTP benar mengaktifkan akun, registrasi ulang NIM yang sama ditolak (409);
+- login dengan NIM sebagai student, akun memiliki wallet;
+- pengajuan → `staff-zaenal` approve dan handover → mahasiswa konfirmasi; semua kejadian tercatat on-chain dan konfirmasi dikirim dari wallet mahasiswa baru;
+- verifikasi bukti: database, arsip, chain, dan rantai hash `previousDigest` cocok;
+- uji penolakan `NotBorrower` menghasilkan transaksi status 0;
+- setelah restart, akun yang sama login dengan wallet yang sama dan transaksi berikutnya tercatat dari wallet itu.
+
+Di browser, form registrasi tampil dan email terisi otomatis dari NIM. Alur registrasi lengkap lewat browser, foto profil, kirim ulang OTP lewat UI, dan pengiriman Brevo nyata belum diuji.
 
 ## 5. Batasan sebelum produksi
 
-Server masih bind ke 127.0.0.1 dan memakai HTTP lokal; akun dummy bawaan masih aktif. Jangan membuka layanan ini ke publik. Sebelum penggunaan nyata perlu HTTPS, konfigurasi cookie Secure/origin, menonaktifkan akun dummy dan membuat akun staf aman, backup serta kontrol akses data dan secret, retensi foto/data, audit, reset password, pengujian browser/mobile, dan review keamanan. Tidak ada integrasi SSO atau verifikasi status akademik resmi. Jangan memakai data demo untuk produksi. Migrasi dari database lama belum diuji terhadap data asli pengguna.
+Secara default server bind ke 127.0.0.1 dan memakai HTTP lokal; akun dummy bawaan masih aktif. Jangan membuka mode demo ke publik lebih lama dari waktu demo. Untuk demo lewat HTTPS lihat bagian "Demo lewat HTTPS" di [README](README.md#demo-lewat-https); untuk layanan terbuka gunakan mode publik di [PANDUAN-HOSTING.md](PANDUAN-HOSTING.md). Sebelum penggunaan nyata perlu HTTPS, konfigurasi cookie Secure/origin, menonaktifkan akun dummy dan membuat akun staf aman, backup serta kontrol akses data dan secret, retensi foto/data, audit, reset password, pengujian browser/mobile, dan review keamanan. Tidak ada integrasi SSO atau verifikasi status akademik resmi. Jangan memakai data demo untuk produksi. Migrasi dari database lama belum diuji terhadap data asli pengguna.
