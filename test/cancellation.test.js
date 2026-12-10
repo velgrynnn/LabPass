@@ -26,7 +26,7 @@ test('Mahasiswa membatalkan sebelum penerimaan, bukti lama tetap utuh dan unit b
   const checklist = { condition: 'Baik', components: service.asset(application.asset_id).components.map(item => ({ id: item.id, received: item.quantity })) };
   const loan = service.createLoan(student, application);
   service.action(loan.id, staff, 'approve');
-  service.action(loan.id, staff, 'handover', checklist);
+  service.action(loan.id, staff, 'handover', {...checklist,qr_payload:service.loan(loan.id,staff).asset_code});
   await service.flushEvidence();
   const prior = service.detail(loan.id, student).events.find(event => event.type === 'handover');
   const archived = service.proof(prior.evidence_id, student);
@@ -45,7 +45,7 @@ test('Mahasiswa membatalkan sebelum penerimaan, bukti lama tetap utuh dan unit b
   assert.ok((await service.verify(cancellation.evidence_id, student)).chainMatches);
   const next = service.createLoan(other, application);
   service.action(next.id, staff, 'approve');
-  service.action(next.id, staff, 'handover', checklist);
+  service.action(next.id, staff, 'handover', {...checklist,qr_payload:service.loan(next.id,staff).asset_code});
   service.action(next.id, other, 'confirm-pickup');
   assert.throws(() => service.action(next.id, other, 'cancel'), { status: 409 });
   assert.equal(service.asset(application.asset_id).status, 'BORROWED');

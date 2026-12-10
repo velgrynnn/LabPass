@@ -90,3 +90,8 @@ Langkah berikut adalah rencana deploy, **belum dijalankan dan belum diukur** pad
 6. **Kode dan konfigurasi.** Clone repo (branch yang akan didemokan), lalu ikuti bagian 2 dan 3 di atas untuk mode publik, atau bagian 6 untuk mode demo HTTPS.
 7. **Jalankan dan periksa.** `docker compose up -d`, lalu `docker compose logs --tail=100 labpass caddy`. Buka `https://labpass-demo.<region>.cloudapp.azure.com` dari HP dengan data seluler dan ulangi uji penerimaan di bagian 4.
 8. **Setelah demo.** `docker compose stop` atau hentikan (deallocate) VM dari Portal agar tidak terus ditagih. Jangan `docker compose down -v`. Backup volume sesuai bagian 5 bila datanya masih dibutuhkan.
+
+
+## Revisi Web Push dan registrasi staf
+
+Ikuti [PANDUAN-REVISI.md](PANDUAN-REVISI.md), termasuk regenerasi package-lock.json di MacBook dan penambahan VAPID serta daftar email staf di .env Azure sebelum rebuild. Jangan mereset volume existing. Script create-staff.js tetap tersedia dengan kebijakan password panjang lama untuk akun admin manual.

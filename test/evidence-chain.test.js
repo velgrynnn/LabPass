@@ -30,10 +30,10 @@ async function threeProofs(service, db, user) {
   const check = { condition: 'Baik', components: service.asset(assetId).components.map(item => ({ id: item.id, received: item.quantity })) };
   const loan = service.createLoan(student, { asset_id: assetId, purpose: 'Uji rantai hash', lecturer: 'Dosen Demo', start_date: '2026-11-23', due_date: '2026-11-24' });
   service.action(loan.id, staff, 'approve');
-  service.action(loan.id, staff, 'handover', check);
+  service.action(loan.id, staff, 'handover', {...check,qr_payload:service.loan(loan.id,staff).asset_code});
   service.action(loan.id, student, 'confirm-pickup');
   service.action(loan.id, student, 'request-return');
-  service.action(loan.id, staff, 'inspect-return', check);
+  service.action(loan.id, staff, 'inspect-return', {...check,qr_payload:service.loan(loan.id,staff).asset_code});
   await service.flushEvidence();
   const proofs = db.prepare(`SELECT p.* FROM evidence_records p JOIN loan_events e ON e.id=p.event_id
     WHERE e.loan_id=? ORDER BY p.rowid`).all(loan.id);

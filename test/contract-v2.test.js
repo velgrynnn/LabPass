@@ -48,7 +48,7 @@ test('Status peminjaman on-chain mengikuti database dan dikirim dari wallet akto
   await expect('Requested', 'REQUESTED');
   service.action(loan.id, staff, 'approve');
   await expect('Approved', 'APPROVED');
-  service.action(loan.id, staff, 'handover', check);
+  service.action(loan.id, staff, 'handover', {...check,qr_payload:service.loan(loan.id,staff).asset_code});
   await expect('HandoverPending', 'HANDOVER_PENDING');
   service.action(loan.id, student, 'confirm-pickup');
   await expect('Borrowed', 'BORROWED');
@@ -56,7 +56,7 @@ test('Status peminjaman on-chain mengikuti database dan dikirim dari wallet akto
   await expect('ReturnRequested', 'RETURN_REQUESTED');
   const missing = structuredClone(check);
   missing.components[0].received = 0;
-  service.action(loan.id, staff, 'inspect-return', missing);
+  service.action(loan.id, staff, 'inspect-return', {...missing,qr_payload:service.loan(loan.id,staff).asset_code});
   await expect('ReturnPending', 'RETURN_PENDING');
   service.action(loan.id, student, 'confirm-return');
   await expect('Closed', 'CLOSED');
@@ -128,7 +128,7 @@ test('Uji penolakan dari aplikasi menghasilkan transaksi gagal yang tercatat di 
   const staff = user('staff-pkl');
   const loan = service.createLoan(student, { asset_id: 'LP-PSU-001', purpose: 'Uji demo', lecturer: 'Dosen Demo', start_date: '2026-11-23', due_date: '2026-11-24' });
   service.action(loan.id, staff, 'approve');
-  service.action(loan.id, staff, 'handover', { condition: 'Baik', components: service.asset('LP-PSU-001').components.map(item => ({ id: item.id, received: item.quantity })) });
+  service.action(loan.id, staff, 'handover', { qr_payload:'LP-PSU-001', condition: 'Baik', components: service.asset('LP-PSU-001').components.map(item => ({ id: item.id, received: item.quantity })) });
   await service.flushEvidence();
 
   await assert.rejects(service.rejectionTest(student, 'staff-confirm', loan.id), { status: 403 });
@@ -160,7 +160,7 @@ test('Peminjaman sebelum v2 tetap berjalan; buktinya dicatat admin lewat recordE
   db.prepare("DELETE FROM chain_ops WHERE loan_id=?").run(loan.id);
   db.prepare('UPDATE loans SET onchain=0 WHERE id=?').run(loan.id);
   service.action(loan.id, staff, 'approve');
-  service.action(loan.id, staff, 'handover', { condition: 'Baik', components: service.asset('LP-SGN-001').components.map(item => ({ id: item.id, received: item.quantity })) });
+  service.action(loan.id, staff, 'handover', { qr_payload:'LP-SGN-001', condition: 'Baik', components: service.asset('LP-SGN-001').components.map(item => ({ id: item.id, received: item.quantity })) });
   await service.flushEvidence();
   const ops = db.prepare('SELECT method,actor_id,status FROM chain_ops WHERE loan_id=?').all(loan.id).map(row => ({ ...row }));
   assert.deepEqual(ops, [{ method: 'recordEvidence', actor_id: '__admin', status: 'RECORDED' }]);

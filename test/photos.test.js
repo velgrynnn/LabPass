@@ -28,7 +28,7 @@ test('Foto per tahap masuk bukti yang sesuai dan terkunci selama konfirmasi', as
   const photo = service.addAttachment(loan.id, student, file);
   assert.equal(photo.stage, 'CHECKOUT');
   service.action(loan.id, staff, 'approve');
-  service.action(loan.id, staff, 'handover', checklist);
+  service.action(loan.id, staff, 'handover', {...checklist,qr_payload:service.loan(loan.id,staff).asset_code});
   assert.throws(() => service.addAttachment(loan.id, staff, file), { status: 409 });
   service.action(loan.id, student, 'confirm-pickup');
   const checkout = db.prepare("SELECT p.* FROM evidence_records p JOIN loan_events e ON e.id=p.event_id WHERE e.loan_id=? AND e.type='handover'").get(loan.id);
@@ -37,7 +37,7 @@ test('Foto per tahap masuk bukti yang sesuai dan terkunci selama konfirmasi', as
   assert.throws(() => service.addAttachment(loan.id, staff, { ...file, stage: 'CHECKOUT' }), { status: 409 });
   const returnedPhoto = service.addAttachment(loan.id, student, { ...file, stage: 'RETURN' });
   service.action(loan.id, student, 'request-return');
-  service.action(loan.id, staff, 'inspect-return', checklist);
+  service.action(loan.id, staff, 'inspect-return', {...checklist,qr_payload:service.loan(loan.id,staff).asset_code});
   assert.throws(() => service.addAttachment(loan.id, student, file), { status: 409 });
   service.action(loan.id, student, 'confirm-return');
   await service.flushEvidence();

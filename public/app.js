@@ -3,6 +3,8 @@
 const app = document.getElementById('app'), modal = document.getElementById('modal');
 const state = { user: null, assets: [], loans: [], health: null, view: 'assets', query: '', filter: 'ALL', detail: null };
 let uploadingPhoto = false;
+let qrStream=null, qrFrame=0, qrGeneration=0;
+let logDay = new Date(Date.now()+7*3600000).toISOString().slice(0,10);
 
 // ===== Label teks UI (status, kejadian, kontrak) =====
 
@@ -112,6 +114,7 @@ const logo = `<div class="logo-mark">L<span>◆</span></div><span class="brand">
 
 async function renderLogin() {
   state.detail = null;
+  state.view = 'assets';
   const data = await api('/api/demo-accounts');
   const shortcuts = data.demoShortcuts ? `<details><summary>Akun cepat untuk demo lokal</summary>
   <div class="demo-accounts">${data.accounts.map(user => `<button class="demo-account" data-login="${esc(user.id)}">
@@ -126,14 +129,14 @@ async function renderLogin() {
    <div class="login-trail"><span>01 Pilih alat</span><span>02 Konfirmasi</span><span>03 Kembalikan</span></div>
   </section>
   <section class="login-form"><div class="eyebrow">SELAMAT DATANG</div><h2>Masuk ke LabPass</h2>
-   <p class="muted">Mahasiswa masuk dengan NIM dan password LabPass.</p>
+   <p class="muted">Mahasiswa masuk dengan NIM; staf masuk dengan ID staf.</p>
    <form id="login-form">
     <label>NIM / ID akun<input name="account_id" required autocomplete="username" placeholder="NIM atau ID petugas"></label>
     <label>Kata sandi<input name="password" type="password" required autocomplete="current-password"></label>
     <p class="loan-form-error" data-loan-error role="alert" hidden></p>
     <button type="submit" class="primary full">Masuk</button>
    </form>
-   <button type="button" class="secondary full" data-register>Daftar akun mahasiswa</button>
+   <button type="button" class="secondary full" data-register>Daftar akun mahasiswa / staf</button>
    ${shortcuts}
   </section>
  </main>`;
@@ -141,21 +144,54 @@ async function renderLogin() {
 
 // ===== Registrasi mahasiswa dan verifikasi OTP =====
 
-let registrationId = null;
+let registrationId = null, staffChallenge = null;
+function renderStaffOtp(challenge){
+  staffChallenge=challenge;
+  app.innerHTML=`<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Verifikasi staf.</h1></section><section class="login-form"><h2>Kode login staf</h2><p>OTP dikirim ke email staf terverifikasi. Berlaku 5 menit.</p><form id="staff-login-otp"><label>Kode OTP<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><p class="loan-form-error" data-loan-error role="alert" hidden></p><button type="submit" class="primary full">Masuk</button></form><button class="secondary full" data-back-login>Kembali ke login</button></section></main>`;
+}
 
 function renderRegister() {
-  app.innerHTML = `<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Daftar akun<br>mahasiswa.</h1><p>Gunakan NIM dan email mahasiswa ITB.</p></section><section class="login-form"><h2>Buat akun LabPass</h2><form id="register-form">
+  app.innerHTML = `<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Daftar akun<br>LabPass.</h1><p>Gunakan NIM mahasiswa atau ID staf yang diizinkan.</p></section><section class="login-form"><h2>Buat akun LabPass</h2><form id="register-form">
+ <label>Jenis akun<select name="role" id="register-role"><option value="student">Mahasiswa</option><option value="staff">Staf</option></select></label>
  <label>Nama lengkap<input name="name" required maxlength="150" autocomplete="name"></label>
- <label>NIM<input name="nim" id="register-nim" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"></label>
- <label>Email mahasiswa<input id="register-email" readonly placeholder="NIM@mahasiswa.itb.ac.id"></label>
- <label>Password<input name="password" type="password" minlength="15" maxlength="128" required autocomplete="new-password"></label>
- <p class="small muted">Minimal 15 karakter. Gunakan password berbeda dari akun ITB.</p>
+ <label><span id="register-id-label">NIM</span><input name="nim" id="register-nim" required pattern="[0-9]{8}" maxlength="8" inputmode="numeric"></label>
+ <label><span id="register-email-label">Email mahasiswa</span><input type="email" name="email" id="register-email" readonly placeholder="NIM@mahasiswa.itb.ac.id"></label>
+ <label>Password<input name="password" type="password" minlength="8" maxlength="10" required autocomplete="new-password"></label>
+ <p class="small muted" id="password-rule">Mahasiswa: 8–10 karakter. Gunakan password berbeda dari akun ITB.</p>
  <label>Konfirmasi password<input name="confirm_password" type="password" required autocomplete="new-password"></label>
  <label>Foto profil (opsional)<input name="photo" type="file" accept="image/png,image/jpeg"></label>
  <p class="small muted">PNG/JPEG maksimal 2 MB, hanya untuk profil. Tidak digunakan untuk verifikasi identitas.</p>
  <p class="loan-form-error" data-loan-error role="alert" hidden></p><button type="submit" class="primary full">Daftar & kirim OTP</button></form><button class="secondary full" data-back-login>Kembali ke login</button></section></main>`;
 }
 
+function setRegistrationRole() {
+  const staff=document.getElementById('register-role').value==='staff';
+  const id=document.getElementById('register-nim'),email=document.getElementById('register-email'),pass=document.querySelector('#register-form [name=password]');
+  id.value='';email.value='';id.pattern=staff?'staff-[a-z0-9\\-]{3,50}':'[0-9]{8}';id.maxLength=staff?56:8;id.inputMode=staff?'text':'numeric';id.placeholder=staff?'staff-nama':'';
+  document.getElementById('register-id-label').textContent=staff?'ID staf (awalan staff-)':'NIM';
+  document.getElementById('register-email-label').textContent=staff?'Email staf yang diizinkan':'Email mahasiswa';
+  email.readOnly=!staff;email.required=staff;email.placeholder=staff?'Email yang didaftarkan admin':'NIM@mahasiswa.itb.ac.id';
+  pass.minLength=staff?6:8;pass.maxLength=staff?8:10;pass.pattern=staff?'staff.{1,3}':'.{8,10}';
+  document.getElementById('password-rule').textContent=staff?'Staf: total 6–8 karakter dan wajib diawali staff. Email harus masuk daftar izin administrator.':'Mahasiswa: 8–10 karakter. Gunakan password berbeda dari akun ITB.';
+}
+async function existingPush(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window))return null;
+  try { const reg=await navigator.serviceWorker.getRegistration('/'); return reg?await reg.pushManager.getSubscription():null; } catch{return null;}
+}
+async function enablePush(){
+  if(!state.user)throw Error('Silakan login.');
+  if(!window.isSecureContext||!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('Web Push membutuhkan browser yang mendukung HTTPS/localhost. Di iPhone, tambahkan LabPass ke Home Screen.');
+  const permission=await Notification.requestPermission();
+  if(permission!=='granted')throw Error('Izin notifikasi belum diberikan.');
+  const {publicKey}=await api('/api/push/config');if(!publicKey)throw Error('VAPID belum dikonfigurasi di server.');
+  await navigator.serviceWorker.register('/sw.js');const reg=await navigator.serviceWorker.ready;
+  const raw=atob(publicKey.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(publicKey.length/4)*4,'='));const key=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&sub.options.applicationServerKey&&!new Uint8Array(sub.options.applicationServerKey).every((v,i)=>v===key[i])){await api('/api/push/unsubscribe',{method:'POST',body:{endpoint:sub.endpoint}});await sub.unsubscribe();sub=null;}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  await api('/api/push/subscribe',{method:'POST',body:{subscription:sub.toJSON()}});toast('Notifikasi perangkat aktif.');
+}
+async function disablePush(){const sub=await existingPush();if(sub){await api('/api/push/unsubscribe',{method:'POST',body:{endpoint:sub.endpoint}});await sub.unsubscribe();}toast('Notifikasi perangkat dinonaktifkan.');}
 function renderOtp(email) {
   app.innerHTML = `<main class="login"><section class="login-story"><div class="logo">${logo}</div><h1>Verifikasi email.</h1></section><section class="login-form"><h2>Masukkan OTP</h2><p>Kode dikirim ke ${esc(email)}. Berlaku 5 menit.</p><form id="otp-form"><label>Kode OTP<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><p class="loan-form-error" data-loan-error role="alert" hidden></p><button type="submit" class="primary full">Verifikasi & aktifkan</button></form><button class="secondary full" data-resend-otp>Kirim ulang OTP</button><button class="secondary full" data-back-login>Kembali ke login</button></section></main>`;
 }
@@ -175,7 +211,7 @@ function readProfile(file) {
 
 function shell() {
   const staff = state.user.role === 'staff', chain = state.health?.chain;
-  app.innerHTML = `<div class="layout"><aside><div class="logo">${logo}</div><div class="workspace">WORKSPACE<span>Laboratorium Radar</span></div><nav aria-label="Navigasi utama"><button data-nav="assets" class="${state.view === 'assets' ? 'active' : ''}"><span>▦</span> Inventaris alat</button><button data-nav="loans" class="${state.view === 'loans' ? 'active' : ''}"><span>⇄</span> ${staff ? 'Kelola peminjaman' : 'Peminjaman saya'}<b>${state.loans.filter(l => !['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status)).length}</b></button><button data-nav="chain" class="${state.view === 'chain' ? 'active' : ''}"><span>◇</span> Bukti & jaringan</button></nav><div class="side-bottom"><div class="chain-dot ${chain?.status === 'CONNECTED' ? 'online' : ''}"></div><span>${chain?.status === 'CONNECTED' ? 'Ethereum lokal aktif' : 'Chain belum tersedia'}<small>Kontrak v${esc(chain?.version || '—')} · wallet per akun</small></span></div></aside><div class="main"><header><div class="breadcrumb">LabPass <span>/</span> ${state.view === 'assets' ? 'Inventaris' : state.view === 'loans' ? 'Peminjaman' : 'Verifikasi'}</div><div class="account"><span class="avatar">${state.user.profile_photo ? `<img class="profile-avatar" src="${esc(state.user.profile_photo)}" alt="Foto profil">` : esc(state.user.name[0])}</span><div><strong>${esc(state.user.name.replace(' (akun dummy)', '').replace(' (dummy)', ''))}</strong><small>${staff ? 'Petugas lab' : 'Mahasiswa'}</small></div><button class="icon-button" data-logout aria-label="Keluar">↪</button></div></header><main id="content"></main><footer>LabPass / Kelompok 4 <span>Sistem peminjaman laboratorium.</span></footer></div></div>`;
+  app.innerHTML = `<div class="layout"><aside><div class="logo">${logo}</div><div class="workspace">WORKSPACE<span>Laboratorium Radar</span></div><nav aria-label="Navigasi utama"><button data-nav="assets" class="${state.view === 'assets' ? 'active' : ''}"><span>▦</span> Inventaris alat</button><button data-nav="loans" class="${state.view === 'loans' ? 'active' : ''}"><span>⇄</span> ${staff ? 'Kelola peminjaman' : 'Peminjaman saya'}<b>${state.loans.filter(l => !['CLOSED', 'REJECTED', 'CANCELLED'].includes(l.status)).length}</b></button>${staff ? `<button data-nav="logbook" class="${state.view === 'logbook' ? 'active' : ''}"><span>▤</span> Logbook harian</button>` : ''}<button data-nav="chain" class="${state.view === 'chain' ? 'active' : ''}"><span>◇</span> Bukti & jaringan</button></nav><div class="side-bottom"><div class="chain-dot ${chain?.status === 'CONNECTED' ? 'online' : ''}"></div><span>${chain?.status === 'CONNECTED' ? 'Ethereum lokal aktif' : 'Chain belum tersedia'}<small>Kontrak v${esc(chain?.version || '—')} · wallet per akun</small></span></div></aside><div class="main"><header><div class="breadcrumb">LabPass <span>/</span> ${state.view === 'assets' ? 'Inventaris' : state.view === 'loans' ? 'Peminjaman' : state.view === 'logbook' ? 'Logbook' : 'Verifikasi'}</div><div class="account"><span class="avatar">${state.user.profile_photo ? `<img class="profile-avatar" src="${esc(state.user.profile_photo)}" alt="Foto profil">` : esc(state.user.name[0])}</span><div><strong>${esc(state.user.name.replace(' (akun dummy)', '').replace(' (dummy)', ''))}</strong><small>${staff ? 'Petugas lab' : 'Mahasiswa'}</small></div><button class="icon-button" data-push-settings aria-label="Pengaturan notifikasi" title="Notifikasi">🔔</button><button class="icon-button" data-logout aria-label="Keluar">↪</button></div></header><main id="content"></main><footer>LabPass / Kelompok 4 <span>Sistem peminjaman laboratorium.</span></footer></div></div>`;
   renderContent();
 }
 
@@ -184,6 +220,7 @@ function renderContent() {
   if (state.detail) return renderDetail(el);
   if (state.view === 'assets') renderAssets(el);
   else if (state.view === 'loans') renderLoans(el);
+  else if (state.view === 'logbook' && state.user.role==='staff') void renderLogbook(el);
   else renderChain(el);
 }
 
@@ -196,12 +233,62 @@ function renderAssets(el) {
     borrowed: state.assets.filter(a => ['BORROWED', 'RESERVED'].includes(a.status)).length,
     inspection: state.assets.filter(a => a.status === 'INSPECTION').length
   };
-  const items = state.assets.filter(a => (state.filter === 'ALL' || a.status === state.filter) && `${a.id} ${a.name} ${a.category}`.toLowerCase().includes(state.query.toLowerCase()));
-  el.innerHTML = `<div class="page-heading"><div><div class="eyebrow">INVENTARIS LAB</div><h1>Temukan alat untuk<br class="desktop"> ide berikutnya.</h1><p class="muted">Pilih unit, cek kelengkapan, dan ajukan peminjaman.</p></div><div class="hero-note"><span class="big-symbol">∿</span><span>Setiap unit punya<br><strong>riwayat sendiri.</strong></span><small>QR / ID internal LabPass</small></div></div><div class="stats"><div><span>Total unit</span><strong>${counts.all}<small>alat dummy</small></strong></div><div><span>Tersedia</span><strong>${counts.available}<small>siap diajukan</small></strong></div><div><span>Dipesan / dipinjam</span><strong>${counts.borrowed}<small>sedang digunakan</small></strong></div><div><span>Perlu pemeriksaan</span><strong>${counts.inspection}<small>belum tersedia</small></strong></div></div><div class="list-bar"><div class="tabs" role="group" aria-label="Filter ketersediaan">${[['ALL', 'Semua alat'], ['AVAILABLE', 'Tersedia'], ['BORROWED', 'Dipinjam'], ['INSPECTION', 'Pemeriksaan']].map(([id, label]) => `<button data-filter="${id}" class="${state.filter === id ? 'selected' : ''}">${label}</button>`).join('')}</div><label class="search"><span>⌕</span><input id="asset-search" placeholder="Cari nama atau ID alat" aria-label="Cari alat" value="${esc(state.query)}"></label></div><div class="asset-grid">${items.map(a => `<article class="asset-card"><div class="asset-visual ${a.category === 'Board praktikum' ? 'board' : a.category === 'Radio digital' ? 'radio' : ''}"><span class="equipment-symbol">${a.category === 'Board praktikum' ? '▧' : a.category === 'Radio digital' ? '◉' : '∿'}</span><span class="unit-id">${esc(a.id)}</span>${badge(a.status)}</div><div class="asset-body"><small>${esc(a.category)}</small><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p><div class="asset-meta"><span>◌ ${esc(a.condition)}</span><span>${a.components.length} kelengkapan</span></div><button class="${state.user.role === 'student' && a.status === 'AVAILABLE' ? 'primary' : 'secondary'} full" data-asset="${esc(a.id)}">${state.user.role === 'student' && a.status === 'AVAILABLE' ? 'Lihat & ajukan' : 'Detail alat'} <span>↗</span></button></div></article>`).join('') || '<div class="empty">Tidak ada alat yang cocok dengan pencarian.</div>'}</div>`;
+  const items = state.assets.filter(a => (state.filter === 'ALL' || a.status === state.filter) && `${a.code} ${a.id} ${a.name} ${a.category}`.toLowerCase().includes(state.query.toLowerCase()));
+  el.innerHTML = `<div class="page-heading"><div><div class="eyebrow">INVENTARIS LAB</div><h1>Temukan alat untuk<br class="desktop"> ide berikutnya.</h1><p class="muted">Pilih unit, cek kelengkapan, dan ajukan peminjaman.</p></div><div class="hero-note"><span class="big-symbol">∿</span><span>Setiap unit punya<br><strong>riwayat sendiri.</strong></span><small>QR / ID internal LabPass</small></div></div><div class="stats"><div><span>Total unit</span><strong>${counts.all}<small>unit alat</small></strong></div><div><span>Tersedia</span><strong>${counts.available}<small>siap diajukan</small></strong></div><div><span>Dipesan / dipinjam</span><strong>${counts.borrowed}<small>sedang digunakan</small></strong></div><div><span>Perlu pemeriksaan</span><strong>${counts.inspection}<small>belum tersedia</small></strong></div></div><div class="list-bar">${state.user.role==='staff' ? '<div class="asset-actions"><button class="primary" data-add-asset>+ Tambah alat</button><button class="secondary" data-import-assets>Impor dari Excel</button></div>' : ''}<div class="tabs" role="group" aria-label="Filter ketersediaan">${[['ALL', 'Semua alat'], ['AVAILABLE', 'Tersedia'], ['BORROWED', 'Dipinjam'], ['INSPECTION', 'Pemeriksaan']].map(([id, label]) => `<button data-filter="${id}" class="${state.filter === id ? 'selected' : ''}">${label}</button>`).join('')}</div><label class="search"><span>⌕</span><input id="asset-search" placeholder="Cari nama atau ID alat" aria-label="Cari alat" value="${esc(state.query)}"></label></div><div class="asset-grid">${items.map(a => `<article class="asset-card"><div class="asset-visual ${a.category === 'Board praktikum' ? 'board' : a.category === 'Radio digital' ? 'radio' : ''}"><span class="equipment-symbol">${a.category === 'Board praktikum' ? '▧' : a.category === 'Radio digital' ? '◉' : '∿'}</span><span class="unit-id">${esc(a.code)}</span>${badge(a.status)}</div><div class="asset-body"><small>${esc(a.category)}</small><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p><div class="asset-meta"><span>◌ ${esc(a.condition)}</span><span>${a.components.length} kelengkapan</span></div><button class="${state.user.role === 'student' && a.status === 'AVAILABLE' ? 'primary' : 'secondary'} full" data-asset="${esc(a.id)}">${state.user.role === 'student' && a.status === 'AVAILABLE' ? 'Lihat & ajukan' : 'Detail alat'} <span>↗</span></button></div></article>`).join('') || '<div class="empty">Tidak ada alat yang cocok dengan pencarian.</div>'}</div>`;
 }
+async function downloadLogbook() {
 
+  const selectedDate =
+    document.getElementById('logbook-date')?.value;
+
+  if (!selectedDate) {
+    toast('Pilih tanggal logbook terlebih dahulu.', true);
+    return;
+  }
+
+  try {
+
+    const response = await fetch(
+      `/api/logbook/export?date=${encodeURIComponent(selectedDate)}`
+    );
+
+    if (!response.ok) {
+      throw new Error('Export logbook gagal.');
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+
+    const disposition =
+      response.headers.get('Content-Disposition') || '';
+
+    const match =
+      disposition.match(/filename="([^"]+)"/);
+
+    link.href = url;
+
+    link.download = match
+      ? match[1]
+      : `Logbook-LabPass-${selectedDate}.xls`;
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    toast('Logbook berhasil diunduh.');
+
+  } catch (error) {
+
+    toast(error.message, true);
+
+  }
+}
 function renderLoans(el) {
-  el.innerHTML = `<div class="page-heading compact"><div><div class="eyebrow">${state.user.role === 'staff' ? 'PENGELOLAAN' : 'AKTIVITAS SAYA'}</div><h1>${state.user.role === 'staff' ? 'Peminjaman lab' : 'Peminjaman saya'}</h1><p class="muted">Pengajuan, serah terima, dan pengembalian dalam satu riwayat.</p></div><button class="secondary" data-refresh>↻ Perbarui</button></div><div class="loan-list">${state.loans.map(l => `<button class="loan-row" data-loan="${esc(l.id)}"><span class="loan-icon">⇄</span><div class="loan-main"><strong>${esc(l.asset_name)}</strong><small>${esc(l.id)} · ${esc(l.borrower_name)}</small><span>${esc(l.purpose)}</span></div><div class="loan-date"><small>Rencana kembali</small>${date(l.due_date)}</div>${badge(l.status)}<span class="chevron">↗</span></button>`).join('') || '<div class="empty"><span class="big-symbol">⇄</span><h3>Belum ada peminjaman</h3><p>Mulai dengan memilih alat yang tersedia di inventaris.</p><button class="primary" data-nav="assets">Jelajahi alat</button></div>'}</div>`;
+  el.innerHTML = `<div class="page-heading compact"><div><div class="eyebrow">${state.user.role === 'staff' ? 'PENGELOLAAN' : 'AKTIVITAS SAYA'}</div><h1>${state.user.role === 'staff' ? 'Peminjaman lab' : 'Peminjaman saya'}</h1><p class="muted">Pengajuan, serah terima, dan pengembalian dalam satu riwayat.</p></div><button class="secondary" data-refresh>↻ Perbarui</button></div><div class="loan-list">${state.loans.map(l => `<button class="loan-row" data-loan="${esc(l.id)}"><span class="loan-icon">⇄</span><div class="loan-main"><strong>${esc(l.asset_name)}</strong><small>${esc(l.asset_code)} · ${esc(l.id)} · ${esc(l.borrower_name)}</small><span>${esc(l.purpose)}</span></div><div class="loan-date"><small>Rencana kembali</small>${date(l.due_date)}</div>${badge(l.status)}<span class="chevron">↗</span></button>`).join('') || '<div class="empty"><span class="big-symbol">⇄</span><h3>Belum ada peminjaman</h3><p>Mulai dengan memilih alat yang tersedia di inventaris.</p><button class="primary" data-nav="assets">Jelajahi alat</button></div>'}</div>`;
 }
 
 function renderChain(el) {
@@ -231,7 +318,7 @@ function renderChain(el) {
 
 // ===== Bagian detail peminjaman: checklist, foto, kejadian, status kontrak =====
 
-const checks = r => r ? `<div class="check-summary"><strong>${esc(r.condition)}</strong><p>${esc(r.notes || 'Tidak ada catatan tambahan.')}</p>${r.components.map(c => `<span class="check-chip ${c.received !== c.quantity ? 'missing' : ''}">${esc(c.name)}: ${c.received}/${c.quantity}</span>`).join('')}</div>` : '';
+const checks = r => r ? `<div class="check-summary">${r.qr ? `<p class="good-text">QR cocok: ${esc(r.qr.scannedCode)} · ${esc(jakartaTime(r.qr.checkedAt))}</p>` : '<p class="small muted">Tidak ada bukti pemindaian QR (data lama).</p>'}<strong>${esc(r.condition)}</strong><p>${esc(r.notes || 'Tidak ada catatan tambahan.')}</p>${r.components.map(c => `<span class="check-chip ${c.received !== c.quantity ? 'missing' : ''}">${esc(c.name)}: ${c.received}/${c.quantity}</span>`).join('')}</div>` : '';
 const photoLabels = { CHECKOUT: 'Foto serah terima awal', RETURN: 'Foto pengembalian', LEGACY: 'Foto lama, tahap belum tercatat' };
 
 function currentPhotoStage(status) {
@@ -365,7 +452,7 @@ function renderDetail(el) {
   <button class="secondary" data-refresh>↻ Perbarui status</button>
  </div>
  <div class="detail-title"><div><div class="eyebrow">${esc(loan.id)}</div>
-  <h1>${esc(loan.asset_name)}</h1><p class="muted">${esc(loan.asset_id)} · ${esc(loan.borrower_name)}</p>
+  <h1>${esc(loan.asset_name)}</h1><p class="muted">${esc(loan.asset_code)} · ${esc(loan.borrower_name)}</p>
  </div>${badge(loan.status)}</div>
  <div class="action-bar">${actions || '<p>Tahap ini sudah tercatat. Gunakan Perbarui status setelah tindakan dari akun lain.</p>'}</div>
  <div class="info-grid"><section class="surface"><h3>Detail pengajuan</h3><dl>
@@ -412,10 +499,12 @@ function showAsset(id) {
     action = `<p class="notice">Tandai tersedia hanya setelah pemeriksaan nyata. Tindakan ini tidak mencakup proses perbaikan atau pengadaan.</p>
    <button class="primary" data-release="${esc(asset.id)}">Tandai sudah diperiksa & tersedia</button>`;
   }
-  openModal(`<div class="eyebrow">${esc(asset.id)}</div><h2>${esc(asset.name)}</h2>${badge(asset.status)}
+  openModal(`<div class="eyebrow">${esc(asset.code)}</div><h2>${esc(asset.name)}</h2>${badge(asset.status)}
   <p class="muted">${esc(asset.description)}</p>
   <p><strong>Kelengkapan:</strong> ${asset.components.map(component => `${esc(component.name)} (${component.quantity})`).join(', ')}</p>
   <p class="small muted">Nomor inventaris: ${esc(asset.inventory_number || 'Belum ada; menggunakan ID internal LabPass')}</p>
+  <p class="small muted">ID internal blockchain: ${esc(asset.id)}</p>
+  ${state.user.role==='staff' ? `<div class="action-bar"><button class="secondary" data-edit-asset="${esc(asset.id)}">Edit data / kode</button><button class="primary" data-asset-qr="${esc(asset.id)}">Buat stiker QR</button></div>` : ''}
   ${assetEventsSection(asset.events)}
   <p><button class="text-button" data-asset-history="${esc(asset.id)}">Riwayat on-chain alat ↗</button></p>
   ${action}`);
@@ -426,7 +515,112 @@ function assetEventsSection(events) {
   if (!events?.length) return '';
   const name = value => esc((value || '—').replace(' (akun dummy)', '').replace(' (dummy)', ''));
   const rows = events.map(event => `<tr><td>${esc(new Date(event.created_at).toLocaleString('id-ID'))}</td><td>${esc(event.note)}${event.previous_condition ? `<small>Kondisi sebelumnya: ${esc(event.previous_condition)}</small>` : ''}</td><td>${name(event.actor_name)}</td><td>${event.tx_hash ? `<button class="text-button" data-copy-tx="${esc(event.tx_hash)}">${esc(short(event.tx_hash))}</button>` : esc(labels[event.chain_status] || 'Belum ada')}</td></tr>`).join('');
-  return `<h3 class="chain-link-title">Riwayat pemeriksaan alat</h3><div class="table-scroll"><table class="wallet-table"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Petugas</th><th>Tx releaseAsset</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<h3 class="chain-link-title">Riwayat perubahan & pemeriksaan alat</h3><div class="table-scroll"><table class="wallet-table"><thead><tr><th>Waktu</th><th>Kejadian</th><th>Petugas</th><th>Tx blockchain (jika ada)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+const jakartaTime = v => v ? new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'}).format(new Date(v))+' WIB' : '—';
+function elapsedText(seconds) {
+  const m=Math.floor(seconds/60), d=Math.floor(m/1440), h=Math.floor(m%1440/60);
+  return `${d?d+' hari ':''}${h?h+' jam ':''}${m%60} menit`;
+}
+async function renderLogbook(el) {
+  if(!el)return;
+  const day=logDay;
+  el.innerHTML=`<div class="page-heading compact"><div><div class="eyebrow">LOGBOOK DIGITAL</div><h1>Log peminjaman harian</h1><p class="muted">Unit yang benar-benar dipinjam pada tanggal terpilih, termasuk yang masih dibawa dari hari sebelumnya. Semua waktu WIB.</p></div><label>Tanggal log<input type="date" id="log-date" value="${esc(day)}"></label><div class="logbook-actions">
+
+  ${state.user.role === 'staff' ? `
+    <input
+      type="date"
+      id="logbook-date"
+      aria-label="Tanggal logbook"
+      value="${new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Jakarta'
+      }).format(new Date())}"
+    >
+
+    <button
+      class="primary"
+      data-export-logbook
+    >
+      ↓ Export Logbook (.xls)
+    </button>
+  ` : ''}
+
+  <button class="secondary" data-refresh>
+    ↻ Perbarui
+  </button>
+
+</div></div><section class="surface" id="log-results"><p>Memuat log...</p></section>`;
+  const result=el.querySelector('#log-results');
+  try {
+    const data=await api('/api/logbook?date='+encodeURIComponent(day));
+    if(!result.isConnected||logDay!==day)return;
+    const evidence=(p,label)=>p?`<div class="log-proof"><strong>${label}: ${esc(p.actor)}</strong><small>${esc(labels[p.status]||p.status||'Belum tercatat')}</small>${p.wallet?`<small>Wallet <button class="text-button" data-copy-tx="${esc(p.wallet)}">${esc(short(p.wallet))}</button></small>`:''}${p.txHash?`<small>Tx <button class="text-button" data-copy-tx="${esc(p.txHash)}">${esc(short(p.txHash))}</button></small>`:''}${p.digest?`<small>Hash <button class="text-button" data-copy-tx="${esc(p.digest)}">${esc(short(p.digest))}</button></small>`:''}${p.evidenceId?`<small><button class="text-button" data-verify="${esc(p.evidenceId)}">Verifikasi bukti ↗</button></small>`:''}</div>`:'';
+    result.innerHTML=`<h3>${data.rows.length} transaksi peminjaman</h3><p class="muted small">Durasi aktual dihitung sampai pengembalian atau akhir hari yang dipilih (maksimum waktu sekarang). Durasi rencana dihitung inklusif dalam hari kalender. Status merupakan status terkini.</p><div class="table-scroll"><table class="wallet-table log-table"><thead><tr><th>Peminjam</th><th>Alat / kode</th><th>Diambil / dikembalikan</th><th>Durasi</th><th>Bukti digital</th><th>Status</th></tr></thead><tbody>${data.rows.map(r=>`<tr><td>${esc(r.borrower)}<small><button class="text-button" data-loan="${esc(r.id)}">${esc(r.id)}</button></small></td><td>${esc(r.asset)}<small>${esc(r.code)}</small><small>${r.qr?'QR cocok':'QR tidak tercatat (data lama)'}</small></td><td>${esc(jakartaTime(r.borrowedAt))}<small>Kembali: ${esc(jakartaTime(r.returnedAt))}</small></td><td>${esc(elapsedText(r.elapsedSeconds))}<small>Rencana: ${r.plannedDays} hari (${esc(r.plannedStart)} – ${esc(r.plannedDue)})</small></td><td>${evidence(r.handover,'Petugas')}${evidence(r.pickup,'Peminjam')}${evidence(r.inspection,'Pemeriksa kembali')}${evidence(r.return,'Konfirmasi kembali')}</td><td>${badge(r.status)}</td></tr>`).join('')||'<tr><td colspan="6">Tidak ada peminjaman pada tanggal ini.</td></tr>'}</tbody></table></div><p class="small muted">Wallet adalah wallet kustodial akun LabPass. Tx hash menunjukkan transaksi; hash bukti menunjukkan integritas rekaman. Status pending/gagal bukan bukti sukses.</p>`;
+  }catch(error){if(result.isConnected)result.textContent=error.message;}
+}
+function showAssetEditor(asset=null) {
+  openModal(`<div class="eyebrow">INVENTARIS</div><h2>${asset?'Edit alat':'Tambah unit alat'}</h2><form id="asset-editor" data-id="${esc(asset?.id||'')}"><label>Kode alat (kode pada stiker)<input name="code" required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._/\\-]*" value="${esc(asset?.code||'')}" placeholder="DSP01 atau nomor inventaris"></label><label>Nama alat<input name="name" required maxlength="150" value="${esc(asset?.name||'')}"></label><label>Kategori<input name="category" required maxlength="100" value="${esc(asset?.category||'')}"></label><label>Deskripsi<textarea name="description" required maxlength="600">${esc(asset?.description||'')}</textarea></label><label>Nomor inventaris (opsional)<input name="inventory_number" maxlength="100" value="${esc(asset?.inventory_number||'')}"></label>${asset?'<p class="notice">Edit hanya ketika seluruh pengajuan/peminjaman unit sudah selesai. ID blockchain dan riwayat tidak berubah. Cetak ulang stiker jika kode berubah.</p>':'<label>Kondisi awal<select name="condition"><option>Baik</option><option>Lecet</option><option>Rusak</option><option>Perlu pemeriksaan</option></select></label><label>Kelengkapan (opsional, satu per baris: nama | jumlah)<textarea name="components" placeholder="Adaptor | 1"></textarea></label>'}<p data-loan-error role="alert" class="loan-form-error" hidden></p><button type="submit" class="primary full">Simpan alat</button></form>`);
+}
+function showAssetImport() {
+  openModal(`<div class="eyebrow">INVENTARIS</div><h2>Impor alat dari Excel</h2><p>Satu baris = satu unit alat. Kolom: Kode alat, Nama alat, Kategori, Deskripsi, No. Inventaris, Kondisi, Kelengkapan.</p><ul class="small muted"><li>Kode alat boleh dikosongkan; LabPass memakai No. Inventaris sebagai kode stiker.</li><li>Kondisi: Baik, Lecet, Rusak, atau Perlu pemeriksaan (kosong = Baik).</li><li>Kelengkapan: <code>Adaptor | 1; Kabel USB | 2</code>.</li><li>Jika ada satu baris salah, tidak ada alat yang disimpan dan baris yang salah ditampilkan.</li></ul><button type="button" class="secondary" data-import-template>Unduh template Excel</button><form id="asset-import"><label>File inventaris (.xlsx, .xls, .csv)<input name="file" type="file" accept=".xlsx,.xls,.csv" required></label><p data-loan-error role="alert" class="loan-form-error" hidden></p><button type="submit" class="primary full">Impor alat</button></form>`);
+}
+async function downloadImportTemplate() {
+  const response=await fetch('/api/assets/import-template');
+  if(!response.ok)throw new Error('Template gagal diunduh.');
+  const url=URL.createObjectURL(await response.blob());
+  const link=document.createElement('a');link.href=url;link.download='Template-Inventaris-LabPass.xlsx';
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function showQrLabel(data) {
+  openModal(`<h2>Stiker QR alat</h2><div class="qr-label"><img src="${esc(data.image)}" alt="QR ${esc(data.code)}" width="260" height="260"><strong>${esc(data.code)}</strong></div><p>Unduh PNG, cetak, dan tempel pada unit yang benar. Kode harus sama dengan label fisik.</p><a class="primary" download="LabPass-${esc(data.code)}.png" href="${esc(data.image)}">Unduh QR PNG</a><p class="small muted">Isi QR: ${esc(data.payload)}. Ganti stiker jika kode berubah.</p>`);
+}
+function stopQrCamera() {
+  qrGeneration++;cancelAnimationFrame(qrFrame);qrFrame=0;
+  qrStream?.getTracks().forEach(t=>t.stop());qrStream=null;
+  const video=modal.querySelector('#qr-video');if(video){video.srcObject=null;video.hidden=true;}
+}
+modal.addEventListener('close',stopQrCamera);
+function setQrResult(payload) {
+  const form=modal.querySelector('#check-form');if(!form||!modal.open)return false;
+  const code=String(payload||'').trim().replace(/^LABPASS:/,'');
+  const match=code===state.detail?.asset.code;
+  form.elements.qr_payload.value=match?payload:'';
+  const status=form.querySelector('#qr-status');status.textContent=match?`✓ QR cocok: ${code}`:`✗ QR tidak cocok: ${code||'tidak terbaca'}. Harus ${state.detail?.asset.code}.`;
+  status.className=match?'good-text':'warn-text';form.querySelector('button[type=submit]').disabled=!match;
+  return match;
+}
+function decodeQr(source) {
+  if(typeof window.jsQR!=='function')throw new Error('Scanner belum tersedia. Jalankan npm install dan muat ulang halaman.');
+  const w=source.videoWidth||source.naturalWidth||source.width,h=source.videoHeight||source.naturalHeight||source.height;
+  if(!w||!h)return null;
+  const scale=Math.min(1,1400/Math.max(w,h)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,0,0,canvas.width,canvas.height);
+  return window.jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height)?.data||null;
+}
+async function startQrCamera() {
+  stopQrCamera();const generation=qrGeneration;
+  const form=modal.querySelector('#check-form'),video=modal.querySelector('#qr-video');if(!form||!video)return;
+  form.elements.qr_payload.value='';form.querySelector('button[type=submit]').disabled=true;form.querySelector('#qr-status').textContent='Arahkan kamera ke stiker QR.';
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Kamera membutuhkan HTTPS atau localhost. Gunakan foto QR jika kamera tidak tersedia.');
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  if(generation!==qrGeneration||!modal.open||!video.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
+  qrStream=stream;video.srcObject=stream;video.hidden=false;
+  try{await video.play();}catch(e){stopQrCamera();throw e;}
+  let last=0;
+  function loop(t){if(generation!==qrGeneration||!modal.open||!video.isConnected){if(generation===qrGeneration)stopQrCamera();return;}
+    if(t-last>200&&video.readyState>=2){last=t;try{const code=decodeQr(video);if(code){setQrResult(code);stopQrCamera();return;}}catch(e){stopQrCamera();toast(e.message,true);return;}}
+    qrFrame=requestAnimationFrame(loop);
+  }qrFrame=requestAnimationFrame(loop);
+}
+async function scanQrPhoto(file) {
+  stopQrCamera();const generation=qrGeneration;
+  const form=modal.querySelector('#check-form');if(!form)return;
+  form.elements.qr_payload.value='';form.querySelector('button[type=submit]').disabled=true;
+  if(file.size>15*1024*1024)throw new Error('Foto QR maksimal 15 MB.');
+  const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Foto tidak terbaca.'));reader.onload=()=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Format foto tidak didukung.'));img.src=reader.result;};reader.readAsDataURL(file);});
+  if(generation!==qrGeneration||!form.isConnected||!modal.open)return;
+  const payload=decodeQr(image);setQrResult(payload||'');
 }
 
 function showChecklist(action) {
@@ -434,8 +628,14 @@ function showChecklist(action) {
   const stage = action === 'handover' ? 'CHECKOUT' : 'RETURN';
   openModal(`<div class="eyebrow">PEMERIKSAAN PETUGAS</div>
   <h2>${action === 'handover' ? 'Serah terima awal' : 'Pemeriksaan kembali'}</h2>
-  <p class="muted">${esc(asset.name)} · ${esc(asset.id)}</p>
+  <p class="muted">${esc(asset.name)} · ${esc(asset.code)}</p>
   <form id="check-form" data-type="${action}">
+   <section class="qr-check"><h4>Verifikasi QR alat (wajib)</h4><p>Kode yang harus dipindai: <strong>${esc(asset.code)}</strong></p>
+   <input type="hidden" name="qr_payload" value="">
+   <video id="qr-video" playsinline muted hidden></video>
+   <div class="action-bar"><button type="button" class="secondary" data-scan-camera>Buka kamera</button><button type="button" class="secondary" data-stop-camera>Matikan kamera</button></div>
+   <label>Atau foto stiker QR<input type="file" accept="image/*" capture="environment" data-qr-photo></label>
+   <p id="qr-status" role="status">Belum dipindai.</p></section>
    <label>Kondisi<select name="condition"><option>Baik</option><option>Lecet</option><option>Rusak</option><option>Perlu pemeriksaan</option></select></label>
    <fieldset><legend>Kelengkapan yang diserahkan / diterima</legend>
     ${asset.components.map(component => `<label class="check-row"><span>${esc(component.name)}</span>
@@ -447,7 +647,7 @@ function showChecklist(action) {
    ${uploadControl(stage)}
    <div class="photos" data-check-photos>${photoGallery(state.detail.attachments, stage)}</div>
    <p class="loan-form-error" data-loan-error role="alert" hidden></p>
-   <button type="submit" class="primary full">Simpan hasil pemeriksaan</button>
+   <button type="submit" class="primary full" disabled>Simpan hasil pemeriksaan</button>
   </form>`);
 }
 
@@ -507,8 +707,9 @@ async function showVerify(id, candidate = null) {
 
 // ===== Event handler: input, klik, submit, unggah foto =====
 
+app.addEventListener('change',e=>{if(e.target.id==='register-role')setRegistrationRole();});
 app.addEventListener('input', e => {
-  if (e.target.id === 'register-nim') document.getElementById('register-email').value = e.target.value ? `${e.target.value}@mahasiswa.itb.ac.id` : '';
+  if (e.target.id === 'register-nim' && document.getElementById('register-role').value==='student') document.getElementById('register-email').value = e.target.value ? `${e.target.value}@mahasiswa.itb.ac.id` : '';
   if (e.target.id === 'asset-search') {
     state.query = e.target.value;
     const start = e.target.selectionStart;
@@ -523,6 +724,15 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   try {
+    if (b.hasAttribute('data-add-asset')) return showAssetEditor();
+    if (b.hasAttribute('data-import-assets')) return showAssetImport();
+    if (b.hasAttribute('data-import-template')) { busy(b,true); try { await downloadImportTemplate(); } finally { busy(b,false); } return; }
+    if (b.dataset.editAsset) { modal.close(); return showAssetEditor(state.assets.find(a=>a.id===b.dataset.editAsset)); }
+    if (b.dataset.assetQr) { busy(b,true); try { const r=await api(`/api/assets/${encodeURIComponent(b.dataset.assetQr)}/qr`); modal.close(); showQrLabel(r); } finally {busy(b,false);} return; }
+    if (b.hasAttribute('data-scan-camera')) { await startQrCamera(); return; }
+    if (b.hasAttribute('data-stop-camera')) { stopQrCamera(); return; }
+    if (b.hasAttribute('data-push-settings')) return openModal('<h2>Notifikasi LabPass</h2><p>Aktifkan push untuk perangkat ini. Pengingat tindakan yang masih tertunda dikirim setiap 12 jam. Email dikirim sekali per kejadian ke alamat terverifikasi.</p><button class="primary" data-enable-push>Aktifkan notifikasi</button><button class="secondary" data-disable-push>Nonaktifkan notifikasi</button>');
+    if(b.hasAttribute('data-enable-push')||b.hasAttribute('data-disable-push')){busy(b,true);try{if(b.hasAttribute('data-enable-push'))await enablePush();else await disablePush();modal.close();}finally{busy(b,false);}return;}
     if (b.hasAttribute('data-register')) return renderRegister();
     if (b.hasAttribute('data-back-login')) return renderLogin();
     if (b.hasAttribute('data-resend-otp')) {
@@ -543,20 +753,22 @@ document.addEventListener('click', async (e) => {
     if (b.dataset.copyTx) {
       try {
         await navigator.clipboard.writeText(b.dataset.copyTx);
-        toast('Tx hash tersalin.');
+        toast('Nilai bukti tersalin.');
       } catch {
-        openModal(`<h2>Salin tx hash</h2><label>Transaksi lokal<textarea readonly>${esc(b.dataset.copyTx)}</textarea></label><p class="small muted">Pilih dan salin teks transaksi di atas.</p>`);
+        openModal(`<h2>Salin nilai bukti</h2><label>Nilai<textarea readonly>${esc(b.dataset.copyTx)}</textarea></label><p class="small muted">Pilih dan salin teks transaksi di atas.</p>`);
       }
       return;
     }
     if (b.dataset.login) {
       busy(b, true);
-      const r = await api('/api/login', { method: 'POST', body: { id: b.dataset.login, password: 'demo123' } });
+      const r = await api('/api/login', { method: 'POST', body: { id: b.dataset.login, password: 'demo123', subscription:(await existingPush())?.toJSON() } });
       state.user = r.user;
       await refresh();
       shell();
     } else if (b.hasAttribute('data-logout')) {
-      await api('/api/logout', { method: 'POST', body: {} });
+      const sub=await existingPush();
+      await api('/api/logout', { method: 'POST', body: {endpoint:sub?.endpoint} });
+      if(sub)await sub.unsubscribe().catch(()=>{});
       state.user = null;
       modal.close();
       await renderLogin();
@@ -587,7 +799,16 @@ document.addEventListener('click', async (e) => {
       const p = await api(`/api/evidence/${b.dataset.tamper}/download`);
       p.borrower.nim = 'DUMMY-DIUBAH';
       await showVerify(b.dataset.tamper, p);
-    } else if (b.hasAttribute('data-refresh')) {
+    } else if(b.hasAttribute('data-export-logbook')) {
+  busy(b, true);
+
+  try {
+    await downloadLogbook();
+  } finally {
+    busy(b, false);
+  }
+}
+      else if (b.hasAttribute('data-refresh')) {
       busy(b, true);
       await refresh();
       if (state.detail) state.detail = await api(`/api/loans/${state.detail.loan.id}`);
@@ -630,10 +851,14 @@ document.addEventListener('submit', async (e) => {
   try {
     const data = Object.fromEntries(new FormData(f));
     if (formId === 'login-form') {
-      const r = await api('/api/login', { method: 'POST', body: { id: data.account_id, password: data.password } });
+      const r = await api('/api/login', { method: 'POST', body: { id: data.account_id, password: data.password, subscription:(await existingPush())?.toJSON() } });
+      if(r.otp_required){renderStaffOtp(r.challenge_id);return;}
       state.user = r.user;
       await refresh();
       shell();
+    } else if(formId==='staff-login-otp'){
+      const r=await api('/api/login/staff-otp',{method:'POST',body:{challenge_id:staffChallenge,otp:data.otp,subscription:(await existingPush())?.toJSON()}});
+      staffChallenge=null;state.user=r.user;await refresh();shell();
     } else if (formId === 'register-form') {
       if (data.password !== data.confirm_password) throw new Error('Konfirmasi password tidak cocok.');
       data.photo = await readProfile(data.photo);
@@ -644,7 +869,19 @@ document.addEventListener('submit', async (e) => {
       await api('/api/auth/verify-email', { method: 'POST', body: { registration_id: registrationId, otp: data.otp } });
       registrationId = null;
       await renderLogin();
-      toast('Akun aktif. Silakan masuk dengan NIM.');
+      toast('Akun aktif. Silakan masuk dengan NIM atau ID staf.');
+    } else if (formId === 'asset-editor') {
+      const id=f.dataset.id;
+      const components=(data.components||'').split(/\r?\n/).filter(x=>x.trim()).map(line=>{const [name,q]=line.split('|');return {name:name.trim(),quantity:q===undefined?1:Number(q.trim())};});
+      await api(id?`/api/assets/${encodeURIComponent(id)}`:'/api/assets',{method:id?'PUT':'POST',body:{...data,components}});
+      modal.close();await refresh();shell();toast(id?'Data alat diperbarui. Cetak ulang stiker jika kode berubah.':'Unit alat berhasil ditambahkan.');
+    } else if (formId === 'asset-import') {
+      const file=data.file;
+      if(!file?.size)throw new Error('Pilih file inventaris terlebih dahulu.');
+      if(file.size>3000000)throw new Error('File maksimal 3 MB.');
+      const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('File tidak terbaca.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.readAsDataURL(file);});
+      const r=await api('/api/assets/import',{method:'POST',body:{filename:file.name,base64}});
+      modal.close();await refresh();shell();toast(`${r.imported} unit alat berhasil diimpor. Buat stiker QR dari detail tiap alat.`);
     } else if (formId === 'loan-form') {
       const r = await api('/api/loans', { method: 'POST', body: { ...data, expected_borrower_id: state.user.id } });
       modal.close();
@@ -654,11 +891,12 @@ document.addEventListener('submit', async (e) => {
       shell();
       toast('Pengajuan berhasil dibuat.');
     } else if (formId === 'check-form') {
+      if(!data.qr_payload)throw new Error('Scan QR alat yang cocok terlebih dahulu.');
       const components = state.detail.asset.components.map(c => ({ id: c.id, received: Number(data[`component:${c.id}`]) }));
-      await doAction(f.dataset.type, { condition: data.condition, notes: data.notes, components }, b);
+      await doAction(f.dataset.type, { condition: data.condition, notes: data.notes, components, qr_payload:data.qr_payload }, b);
     } else if (formId === 'reject-form') await doAction('reject', data, b);
   } catch (error) {
-    if (feedback && (modal.open || ['login-form', 'register-form', 'otp-form'].includes(formId))) {
+    if (feedback && (modal.open || ['login-form', 'register-form', 'otp-form','staff-login-otp'].includes(formId))) {
       feedback.textContent = error.message;
       feedback.hidden = false;
       feedback.scrollIntoView({ block: 'nearest' });
@@ -670,6 +908,8 @@ document.addEventListener('submit', async (e) => {
 
 document.addEventListener('change', async (e) => {
   try {
+    if(e.target.id==='log-date'){logDay=e.target.value;await renderLogbook(document.getElementById('content'));return;}
+    if(e.target.matches('[data-qr-photo]')) {const file=e.target.files[0];if(file)await scanQrPhoto(file);e.target.value='';return;}
     if (e.target.matches('[data-photo-upload]')) {
       const input = e.target, file = input.files[0];
       if (!file) return;

@@ -119,4 +119,4 @@ Ambil tiga tangkapan layar dari transaksi yang sama.
 
 Pakai gambar pertama untuk bagian **Implementation** dan dua gambar berikutnya untuk menunjukkan apa yang diuji di bagian **Blockchain Fit** atau demo. Brief UAS memberi maksimum tujuh menit untuk keseluruhan presentasi dan demo. Siapkan satu transaksi yang sudah selesai, tampilkan riwayat, salin tx hash, lalu buka verifikasi dan simulasi perubahan NIM. Tunjukkan satu penolakan kontrak dari aplikasi (NotBorrower) dan riwayat on-chain alat. Simpan tangkapan layar uji Remix sebagai cadangan.
 
-Jika ingin menjalankan cek teknis yang sudah ada, gunakan `npm test` dari folder LabPass. Hasil yang diharapkan: 33 tes lulus, 0 gagal. Pesan µWS dari Ganache dan ExperimentalWarning SQLite itu normal. Catat hasil uji otomatis dan hasil uji browser kelompok secara terpisah.
+Jika ingin menjalankan cek teknis yang sudah ada, gunakan `npm test` dari folder LabPass. Hasil yang diharapkan: 43 tes lulus, 0 gagal. Pesan µWS dari Ganache dan ExperimentalWarning SQLite itu normal. Catat hasil uji otomatis dan hasil uji browser kelompok secara terpisah.

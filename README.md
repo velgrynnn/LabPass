@@ -1,3 +1,5 @@
+> **Revisi terbaru:** lihat [PANDUAN-INVENTARIS-QR-LOGBOOK.md](PANDUAN-INVENTARIS-QR-LOGBOOK.md) untuk inventaris, impor alat massal dari Excel/CSV, kode stiker, QR wajib, logbook WIB, instalasi dependency, dan deployment.
+
 # LabPass — prototipe peminjaman Lab Radar
 
 MVP lokal untuk proyek kelompok mata kuliah Blockchain. Database, backend, frontend, dan smart contract sudah terhubung. Semua akun, unit alat, dan nomor inventaris merupakan **data dummy**, bukan sistem atau data resmi ITB.
@@ -204,7 +206,7 @@ Menghapus folder data berarti menghilangkan seluruh transaksi demo dan bukti lok
 
 Untuk demo smart contract di browser, ikuti [Panduan uji Remix VM](PANDUAN-TESTING.md#uji-smart-contract-di-remix-vm). Kontrak yang dipakai adalah [LabPass.sol](contracts/LabPass.sol). Untuk menguji alur aplikasi lengkap dengan Ganache lokal, ikuti [uji utama](PANDUAN-TESTING.md#uji-utama).
 
-`npm test` menjalankan 33 pengujian (23 tes ditambah 10 subtes) dengan database dan chain terpisah di direktori sementara. `npm run check` memeriksa sintaks JavaScript.
+`npm test` menjalankan 43 pengujian dengan database dan chain terpisah di direktori sementara. `npm run check` memeriksa sintaks JavaScript.
 
 Teruji: hak akses pemilik/petugas, pemesanan unit eksklusif, kelengkapan wajib, konfirmasi peminjam, lifecycle pengembalian, deteksi perubahan identitas/arsip/JSON kandidat, hash foto, kegagalan chain serta retry, dan persistensi kontrak/admin/wallet/bukti setelah restart. Khusus kontrak v2 (`test/contract-v2.test.js`): status kontrak sama dengan database di setiap tahap dan dikirim dari wallet aktor, penolakan `NotStaff`, `NotStudent`, `NotBorrower`, `InvalidStatus`, `LoanNotFound`, `LoanExists`, `AssetUnavailable`, `AssetInUse`, `Unauthorized`, `EmptyDigest`, rantai `previousDigest` per alat, uji penolakan dari aplikasi menghasilkan tx gagal (status 0) di blok, peminjaman lama tetap berjalan, dan retry tidak mengirim transaksi ganda. `test/chain.test.js` juga menguji upgrade dari folder data v1. Revisi final menambah: rantai hash `previousDigest` dan deteksi perubahan bukti di tengah rantai (`test/evidence-chain.test.js`), catatan `releaseAsset` di `asset_events` beserta pemulihan data lama (`test/asset-events.test.js`), registrasi dengan OTP, cooldown, kedaluwarsa, replay, dan NIM ganda (`test/registration.test.js`), serta pemeriksaan `LABPASS_ALLOWED_ORIGIN` termasuk dengan server sungguhan (`test/origin.test.js`). Browser juga diuji untuk alur pengajuan sampai selesai, verifikasi kandidat yang diubah, dan tampilan 390 px.
 
@@ -216,7 +218,7 @@ Review alur dengan anggota kelompok, pilih data alat dummy yang paling familiar,
 
 ## Registrasi mahasiswa
 
-Mahasiswa dapat mendaftar dengan nama, NIM 8 digit, dan password minimal 15 karakter. Email selalu dibentuk dari NIM (`NIM@mahasiswa.itb.ac.id`), lalu kode OTP 6 digit dikirim ke email itu. Setelah OTP benar, backend menyiapkan wallet custodial untuk akun baru, memberi role Student di kontrak, lalu mahasiswa login dengan NIM. Foto profil opsional dan tidak ditulis on-chain.
+Mahasiswa dapat mendaftar dengan nama, NIM 8 digit, dan password 8–10 karakter. Email selalu dibentuk dari NIM (`NIM@mahasiswa.itb.ac.id`), lalu kode OTP 6 digit dikirim ke email itu. Setelah OTP benar, backend menyiapkan wallet custodial untuk akun baru, memberi role Student di kontrak, lalu mahasiswa login dengan NIM. Foto profil opsional dan tidak ditulis on-chain.
 
 Untuk uji lokal tanpa email, jalankan `Mulai-Demo-Registrasi.cmd` atau set `LABPASS_OTP_MODE=demo`. OTP lalu dicetak di terminal server. Detail, ketentuan keamanan, dan konfigurasi email nyata ada di [PANDUAN-REGISTRASI.md](PANDUAN-REGISTRASI.md).
 
@@ -244,3 +246,8 @@ Perhatian untuk mode demo yang bisa diakses dari internet: akun dummy dengan kat
 - **Belum ada wallet milik pengguna**, SSO kampus, reset password, maupun verifikasi status mahasiswa aktif.
 - **Data dummy.** Akun dummy, unit alat, dan nomor inventaris adalah data simulasi, bukan data resmi ITB. Hasil wawancara atau observasi lab tidak berasal dari kode ini.
 - Satu instance backend; sesi dan rate limit disimpan di memori dan hilang saat restart.
+
+
+## Revisi notifikasi dan registrasi staf
+
+Baca [PANDUAN-REVISI.md](PANDUAN-REVISI.md) sebelum instalasi atau deployment.

@@ -27,7 +27,7 @@ File yang JANGAN dicentang: <mis. data/, backups/, file sementara — atau "tida
 
 - `npm ci` — pasang dependensi (sekali).
 - `npm start` — jalankan server di http://127.0.0.1:8787. Jangan biarkan server berjalan di background setelah selesai menguji.
-- `npm test` — 22 tes (database dan chain sementara, tidak menyentuh `data/`). **Wajib dijalankan setelah setiap perubahan kode; semua harus lulus sebelum mengusulkan commit.**
+- `npm test` — 43 tes (database dan chain sementara, tidak menyentuh `data/`). **Wajib dijalankan setelah setiap perubahan kode; semua harus lulus sebelum mengusulkan commit.**
 - `npm run check` — cek sintaks.
 - Peringatan µWS dari Ganache dan ExperimentalWarning SQLite itu normal.
 
